@@ -18,11 +18,11 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 	currentUserHandler := auth.RequireAnyRole(http.HandlerFunc(GetCurrentUser), "super-admin", "merchant")
 	mux.Handle("GET /api/me", authenticator.RequireUser(currentUserHandler))
 
-	merchantHandler := MerchantHandler{DB: db, Keycloak: keycloakAdmin}
+	merchantHandler := ClientHandler{DB: db, Keycloak: keycloakAdmin}
 	listMerchantsHandler := auth.RequireAnyRole(http.HandlerFunc(merchantHandler.List), "super-admin")
 	createMerchantHandler := auth.RequireAnyRole(http.HandlerFunc(merchantHandler.Create), "super-admin")
-	mux.Handle("GET /api/merchants", authenticator.RequireUser(listMerchantsHandler))
-	mux.Handle("POST /api/merchants", authenticator.RequireUser(createMerchantHandler))
+	mux.Handle("GET /api/clients", authenticator.RequireUser(listMerchantsHandler))
+	mux.Handle("POST /api/clients", authenticator.RequireUser(createMerchantHandler))
 
 	return mux
 }

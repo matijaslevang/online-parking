@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from 'react-oidc-context'
 import { apiFetch } from './api/apiFetch'
-import { MerchantsPage } from './merchants/MerchantsPage'
+import { ClientsPage } from './clients/ClientsPage'
 
 type CurrentUser = {
   id: string
@@ -43,7 +43,7 @@ function App() {
         </div>
       </header>
       {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}
-      {isSuperAdmin && <MerchantsPage />}
+      {isSuperAdmin && <ClientsPage />}
     </main>
   )
 }

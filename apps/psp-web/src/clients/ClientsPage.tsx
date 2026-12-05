@@ -1,45 +1,47 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiFetch } from '../api/apiFetch'
 
-type Merchant = {
+type Client = {
   id: number
+  merchantId: string
   name: string
   email: string
   contactFirstName: string
   contactLastName: string
+  active: boolean
   createdAt: string
 }
 
-type CreateMerchantResponse = {
-  merchant: Merchant
+type CreateClientResponse = {
+  client: Client
   temporaryPassword: string
 }
 
 const emptyForm = { name: '', email: '', contactFirstName: '', contactLastName: '' }
 
-export function MerchantsPage() {
-  const [merchants, setMerchants] = useState<Merchant[]>([])
+export function ClientsPage() {
+  const [clients, setClients] = useState<Client[]>([])
   const [form, setForm] = useState(emptyForm)
-  const [createdMerchant, setCreatedMerchant] = useState<CreateMerchantResponse | null>(null)
+  const [createdClient, setCreatedClient] = useState<CreateClientResponse | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
-    apiFetch<Merchant[]>('/merchants')
-      .then(setMerchants)
+    apiFetch<Client[]>('/clients')
+      .then(setClients)
       .catch((error: Error) => setErrorMessage(error.message))
   }, [])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setErrorMessage('')
-    setCreatedMerchant(null)
+    setCreatedClient(null)
     setIsSubmitting(true)
 
     try {
-      const response = await apiFetch<CreateMerchantResponse>('/merchants', { method: 'POST', body: form })
-      setCreatedMerchant(response)
-      setMerchants([response.merchant, ...merchants])
+      const response = await apiFetch<CreateClientResponse>('/clients', { method: 'POST', body: form })
+      setCreatedClient(response)
+      setClients([response.client, ...clients])
       setForm(emptyForm)
     } catch (error) {
       setErrorMessage((error as Error).message)
@@ -51,9 +53,9 @@ export function MerchantsPage() {
   return (
     <section className="w-full max-w-3xl space-y-6">
       <form onSubmit={handleSubmit} className="space-y-3 rounded border border-slate-200 bg-white p-4">
-        <h2 className="text-lg font-semibold">Register merchant</h2>
+        <h2 className="text-lg font-semibold">Register client</h2>
         <div className="grid grid-cols-2 gap-3">
-          <TextField label="Merchant name" value={form.name} onChange={(name) => setForm({ ...form, name })} />
+          <TextField label="Client name" value={form.name} onChange={(name) => setForm({ ...form, name })} />
           <TextField label="Email (login)" type="email" value={form.email} onChange={(email) => setForm({ ...form, email })} />
           <TextField
             label="Contact first name"
@@ -76,15 +78,16 @@ export function MerchantsPage() {
         {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}
       </form>
 
-      {createdMerchant && (
+      {createdClient && (
         <div className="rounded border border-amber-300 bg-amber-50 p-4 text-sm">
           <p>
-            Merchant <strong>{createdMerchant.merchant.name}</strong> registered. Temporary password:
+            Client <strong>{createdClient.client.name}</strong> registered (merchant ID:{' '}
+            <span className="font-mono">{createdClient.client.merchantId}</span>). Temporary password:
           </p>
-          <p className="my-2 font-mono text-base">{createdMerchant.temporaryPassword}</p>
+          <p className="my-2 font-mono text-base">{createdClient.temporaryPassword}</p>
           <p>
-            Give it to the merchant securely. It is shown only once. On first login the merchant must change it and
-            set up an authenticator app.
+            Give it to the client securely. It is shown only once. On first login the client must change it and set up
+            an authenticator app.
           </p>
         </div>
       )}
@@ -93,20 +96,22 @@ export function MerchantsPage() {
         <thead className="bg-slate-100">
           <tr>
             <th className="p-2">Name</th>
+            <th className="p-2">Merchant ID</th>
             <th className="p-2">Email</th>
             <th className="p-2">Contact</th>
             <th className="p-2">Registered</th>
           </tr>
         </thead>
         <tbody>
-          {merchants.map((merchant) => (
-            <tr key={merchant.id} className="border-t border-slate-200">
-              <td className="p-2">{merchant.name}</td>
-              <td className="p-2">{merchant.email}</td>
+          {clients.map((client) => (
+            <tr key={client.id} className="border-t border-slate-200">
+              <td className="p-2">{client.name}</td>
+              <td className="p-2 font-mono">{client.merchantId}</td>
+              <td className="p-2">{client.email}</td>
               <td className="p-2">
-                {merchant.contactFirstName} {merchant.contactLastName}
+                {client.contactFirstName} {client.contactLastName}
               </td>
-              <td className="p-2">{new Date(merchant.createdAt).toLocaleString()}</td>
+              <td className="p-2">{new Date(client.createdAt).toLocaleString()}</td>
             </tr>
           ))}
         </tbody>
