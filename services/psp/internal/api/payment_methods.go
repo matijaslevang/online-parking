@@ -46,7 +46,7 @@ func (h PaymentMethodHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var items []clientPaymentMethodItem
+	items := []clientPaymentMethodItem{}
 	err := h.DB.Table("client_payment_methods").
 		Select(listMethodsColumns).
 		Joins("JOIN payment_methods ON payment_methods.id = client_payment_methods.payment_method_id").

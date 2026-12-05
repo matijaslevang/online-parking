@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from 'react-oidc-context'
 import { apiFetch } from './api/apiFetch'
 import { ClientsPage } from './clients/ClientsPage'
+import { PaymentMethodsPage } from './payment-methods/PaymentMethodsPage'
 
 type CurrentUser = {
   id: string
@@ -23,6 +24,7 @@ function App() {
   }, [])
 
   const isSuperAdmin = currentUser?.roles.includes('super-admin') ?? false
+  const isMerchant = currentUser?.roles.includes('merchant') ?? false
 
   return (
     <main className="flex min-h-screen flex-col items-center gap-6 bg-slate-50 p-8 text-slate-800">
@@ -44,6 +46,7 @@ function App() {
       </header>
       {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}
       {isSuperAdmin && <ClientsPage />}
+      {isMerchant && <PaymentMethodsPage />}
     </main>
   )
 }

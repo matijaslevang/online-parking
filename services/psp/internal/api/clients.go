@@ -50,7 +50,7 @@ const listClientsColumns = `clients.*,
 	 WHERE client_payment_methods.client_id = clients.id AND client_payment_methods.active = true) AS active_method_count`
 
 func (h ClientHandler) List(w http.ResponseWriter, r *http.Request) {
-	var clients []clientListItem
+	clients := []clientListItem{}
 	err := h.DB.Model(&models.Client{}).Select(listClientsColumns).Order("clients.created_at DESC").Scan(&clients).Error
 	if err != nil {
 		log.Printf("list clients: %v", err)
