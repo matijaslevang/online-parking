@@ -16,36 +16,36 @@ import (
 	"psp/internal/models"
 )
 
-type MerchantHandler struct {
+type ClientHandler struct {
 	DB       *gorm.DB
 	Keycloak *keycloak.AdminClient
 }
 
-type createMerchantRequest struct {
+type createClientRequest struct {
 	Name             string `json:"name"`
 	Email            string `json:"email"`
 	ContactFirstName string `json:"contactFirstName"`
 	ContactLastName  string `json:"contactLastName"`
 }
 
-type createMerchantResponse struct {
-	Merchant          models.Merchant `json:"merchant"`
-	TemporaryPassword string          `json:"temporaryPassword"`
+type createClientResponse struct {
+	Client            models.Client `json:"client"`
+	TemporaryPassword string        `json:"temporaryPassword"`
 }
 
-func (h MerchantHandler) List(w http.ResponseWriter, r *http.Request) {
-	var merchants []models.Merchant
-	if err := h.DB.Order("created_at DESC").Find(&merchants).Error; err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load merchants")
+func (h ClientHandler) List(w http.ResponseWriter, r *http.Request) {
+	var clients []models.Client
+	if err := h.DB.Order("created_at DESC").Find(&clients).Error; err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load clients")
 		return
 	}
-	writeJSON(w, http.StatusOK, merchants)
+	writeJSON(w, http.StatusOK, clients)
 }
 
-// Create registers a merchant and its login account. The temporary password is returned only once
-// and is never stored by the PSP. The merchant must change it on first login.
-func (h MerchantHandler) Create(w http.ResponseWriter, r *http.Request) {
-	var request createMerchantRequest
+// Create registers a client and its login account. The temporary password is returned only once
+// and is never stored by the PSP. The client must change it on first login.
+func (h ClientHandler) Create(w http.ResponseWriter, r *http.Request) {
+	var request createClientRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
@@ -66,13 +66,13 @@ func (h MerchantHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var existingCount int64
-	err := h.DB.Model(&models.Merchant{}).Where("name = ? OR email = ?", request.Name, request.Email).Count(&existingCount).Error
+	err := h.DB.Model(&models.Client{}).Where("name = ? OR email = ?", request.Name, request.Email).Count(&existingCount).Error
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not check existing merchants")
+		writeError(w, http.StatusInternalServerError, "could not check existing clients")
 		return
 	}
 	if existingCount > 0 {
-		writeError(w, http.StatusConflict, "merchant with this name or email already exists")
+		writeError(w, http.StatusConflict, "client with this name or email already exists")
 		return
 	}
 
@@ -89,35 +89,37 @@ func (h MerchantHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Printf("create merchant: %v", err)
+		log.Printf("create client: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not create login account")
 		return
 	}
 
 	superAdmin, _ := auth.UserFromContext(r.Context())
-	merchant := models.Merchant{
+	client := models.Client{
 		Name:             request.Name,
 		Email:            request.Email,
 		ContactFirstName: request.ContactFirstName,
 		ContactLastName:  request.ContactLastName,
 		KeycloakUserID:   keycloakUserID,
 		CreatedByUserID:  superAdmin.ID,
+		Active:           true,
+		MerchantID:       generateMerchantID(),
 	}
-	if err := h.DB.Create(&merchant).Error; err != nil {
-		log.Printf("create merchant: save: %v", err)
+	if err := h.DB.Create(&client).Error; err != nil {
+		log.Printf("create client: save: %v", err)
 		h.deleteKeycloakUser(r, keycloakUserID)
-		writeError(w, http.StatusInternalServerError, "could not save merchant")
+		writeError(w, http.StatusInternalServerError, "could not save client")
 		return
 	}
 
-	log.Printf("merchant %d (%s) registered by user %s", merchant.ID, merchant.Name, superAdmin.ID)
-	writeJSON(w, http.StatusCreated, createMerchantResponse{Merchant: merchant, TemporaryPassword: temporaryPassword})
+	log.Printf("client %d (%s) registered by user %s", client.ID, client.Name, superAdmin.ID)
+	writeJSON(w, http.StatusCreated, createClientResponse{Client: client, TemporaryPassword: temporaryPassword})
 }
 
 // Keeps Keycloak and the PSP database consistent when registration fails halfway.
-func (h MerchantHandler) deleteKeycloakUser(r *http.Request, keycloakUserID string) {
+func (h ClientHandler) deleteKeycloakUser(r *http.Request, keycloakUserID string) {
 	if err := h.Keycloak.DeleteUser(r.Context(), keycloakUserID); err != nil {
-		log.Printf("create merchant: could not delete keycloak user %s: %v", keycloakUserID, err)
+		log.Printf("create client: could not delete keycloak user %s: %v", keycloakUserID, err)
 	}
 }
 
@@ -132,4 +134,8 @@ func generateTemporaryPassword() string {
 			return password
 		}
 	}
+}
+
+func generateMerchantID() string {
+	return "mch_" + strings.ToLower(rand.Text())
 }

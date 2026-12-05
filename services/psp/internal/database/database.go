@@ -12,5 +12,5 @@ func Connect(databaseURL string) (*gorm.DB, error) {
 }
 
 func Migrate(db *gorm.DB) error {
-	return db.AutoMigrate(&models.Merchant{})
+	return db.AutoMigrate(&models.Client{})
 }
