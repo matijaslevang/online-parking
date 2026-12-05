@@ -26,6 +26,10 @@ func main() {
 		log.Fatalf("migrate database: %v", err)
 	}
 
+	if err := database.SeedPaymentMethods(db); err != nil {
+		log.Fatalf("seed payment methods: %v", err)
+	}
+
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
 	keycloakAdmin := keycloak.NewAdminClient(cfg.KeycloakURL, cfg.KeycloakRealm, cfg.KeycloakClientID, cfg.KeycloakClientSecret)
 	router := api.NewRouter(db, authenticator, keycloakAdmin)
