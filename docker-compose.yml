@@ -75,7 +75,15 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/api/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://localhost:8080/api/health",
+        ]
       interval: 10s
       timeout: 3s
       retries: 3
@@ -92,6 +100,7 @@ services:
       replicas: 1
     environment:
       PORT: "8080"
+      PSP_PUBLIC_URL: https://psp.localhost
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/psp?sslmode=disable
       KEYCLOAK_ISSUER_URL: https://auth.localhost/realms/psp
       # auth.localhost is not reachable inside containers, so signing keys are fetched from Keycloak directly.
@@ -106,7 +115,15 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/api/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://localhost:8080/api/health",
+        ]
       interval: 10s
       timeout: 3s
       retries: 3
@@ -132,7 +149,15 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/api/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-O",
+          "/dev/null",
+          "http://localhost:8080/api/health",
+        ]
       interval: 10s
       timeout: 3s
       retries: 3
