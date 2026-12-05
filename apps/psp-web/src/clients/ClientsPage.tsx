@@ -9,6 +9,7 @@ type Client = {
   contactFirstName: string
   contactLastName: string
   active: boolean
+  activeMethodCount: number
   createdAt: string
 }
 
@@ -48,6 +49,16 @@ export function ClientsPage() {
       setErrorMessage((error as Error).message)
     } finally {
       setIsSubmitting(false)
+    }
+  }
+
+  async function handleToggleActive(client: Client) {
+    setErrorMessage('')
+    try {
+      await apiFetch(`/clients/${client.id}/active`, { method: 'PATCH', body: { active: !client.active } })
+      setClients(clients.map((item) => (item.id === client.id ? { ...item, active: !client.active } : item)))
+    } catch (error) {
+      setErrorMessage((error as Error).message)
     }
   }
 
@@ -102,8 +113,9 @@ export function ClientsPage() {
             <th className="p-2">Name</th>
             <th className="p-2">Merchant ID</th>
             <th className="p-2">Email</th>
-            <th className="p-2">Contact</th>
-            <th className="p-2">Registered</th>
+            <th className="p-2">Methods</th>
+            <th className="p-2">Status</th>
+            <th className="p-2"></th>
           </tr>
         </thead>
         <tbody>
@@ -112,10 +124,16 @@ export function ClientsPage() {
               <td className="p-2">{client.name}</td>
               <td className="p-2 font-mono">{client.merchantId}</td>
               <td className="p-2">{client.email}</td>
+              <td className="p-2">{client.activeMethodCount}</td>
+              <td className="p-2">{client.active ? 'Active' : 'Inactive'}</td>
               <td className="p-2">
-                {client.contactFirstName} {client.contactLastName}
+                <button
+                  onClick={() => handleToggleActive(client)}
+                  className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100"
+                >
+                  {client.active ? 'Deactivate' : 'Activate'}
+                </button>
               </td>
-              <td className="p-2">{new Date(client.createdAt).toLocaleString()}</td>
             </tr>
           ))}
         </tbody>

@@ -77,6 +77,20 @@ func (c *AdminClient) CreateUser(ctx context.Context, user NewUser) (string, err
 	return path.Base(response.Header.Get("Location")), nil
 }
 
+// SetUserEnabled blocks or allows login. A disabled user cannot log in, but the account is kept.
+func (c *AdminClient) SetUserEnabled(ctx context.Context, userID string, enabled bool) error {
+	response, err := c.send(ctx, http.MethodPut, "/users/"+userID, map[string]any{"enabled": enabled})
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("set user enabled: keycloak returned %d", response.StatusCode)
+	}
+	return nil
+}
+
 func (c *AdminClient) DeleteUser(ctx context.Context, userID string) error {
 	response, err := c.send(ctx, http.MethodDelete, "/users/"+userID, nil)
 	if err != nil {

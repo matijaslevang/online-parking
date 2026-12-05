@@ -18,11 +18,13 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 	currentUserHandler := auth.RequireAnyRole(http.HandlerFunc(GetCurrentUser), "super-admin", "merchant")
 	mux.Handle("GET /api/me", authenticator.RequireUser(currentUserHandler))
 
-	merchantHandler := ClientHandler{DB: db, Keycloak: keycloakAdmin}
-	listMerchantsHandler := auth.RequireAnyRole(http.HandlerFunc(merchantHandler.List), "super-admin")
-	createMerchantHandler := auth.RequireAnyRole(http.HandlerFunc(merchantHandler.Create), "super-admin")
-	mux.Handle("GET /api/clients", authenticator.RequireUser(listMerchantsHandler))
-	mux.Handle("POST /api/clients", authenticator.RequireUser(createMerchantHandler))
+	clientHandler := ClientHandler{DB: db, Keycloak: keycloakAdmin}
+	listClientsHandler := auth.RequireAnyRole(http.HandlerFunc(clientHandler.List), "super-admin")
+	createClientHandler := auth.RequireAnyRole(http.HandlerFunc(clientHandler.Create), "super-admin")
+	setClientActiveHandler := auth.RequireAnyRole(http.HandlerFunc(clientHandler.SetActive), "super-admin")
+	mux.Handle("GET /api/clients", authenticator.RequireUser(listClientsHandler))
+	mux.Handle("POST /api/clients", authenticator.RequireUser(createClientHandler))
+	mux.Handle("PATCH /api/clients/{id}/active", authenticator.RequireUser(setClientActiveHandler))
 
 	return mux
 }
