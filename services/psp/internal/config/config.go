@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"strings"
 )
 
 type Config struct {
@@ -17,6 +18,9 @@ type Config struct {
 	KeycloakRealm        string
 	KeycloakClientID     string
 	KeycloakClientSecret string
+
+	// Public address of the PSP, used to build the redirect URL returned to clients.
+	PublicURL string
 }
 
 func Load() (Config, error) {
@@ -31,6 +35,8 @@ func Load() (Config, error) {
 		KeycloakRealm:        os.Getenv("KEYCLOAK_REALM"),
 		KeycloakClientID:     os.Getenv("KEYCLOAK_CLIENT_ID"),
 		KeycloakClientSecret: os.Getenv("KEYCLOAK_CLIENT_SECRET"),
+
+		PublicURL: strings.TrimRight(os.Getenv("PSP_PUBLIC_URL"), "/"),
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -56,6 +62,9 @@ func Load() (Config, error) {
 	}
 	if cfg.KeycloakClientSecret == "" {
 		return Config{}, errors.New("KEYCLOAK_CLIENT_SECRET is required")
+	}
+	if cfg.PublicURL == "" {
+		return Config{}, errors.New("PSP_PUBLIC_URL is required")
 	}
 
 	return cfg, nil

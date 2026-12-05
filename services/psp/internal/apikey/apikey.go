@@ -25,3 +25,12 @@ func Hash(fullKey string) string {
 	sum := sha256.Sum256([]byte(fullKey))
 	return hex.EncodeToString(sum[:])
 }
+
+// Prefix extracts the lookup prefix from a full key (psk_<8>_<secret>). The second value is false if the format is wrong.
+func Prefix(fullKey string) (string, bool) {
+	parts := strings.Split(fullKey, "_")
+	if len(parts) != 3 || parts[0] != "psk" {
+		return "", false
+	}
+	return parts[0] + "_" + parts[1], true
+}

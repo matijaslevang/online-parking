@@ -9,7 +9,7 @@ import (
 	"psp/internal/keycloak"
 )
 
-func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *keycloak.AdminClient) http.Handler {
+func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *keycloak.AdminClient, publicURL string) http.Handler {
 	mux := http.NewServeMux()
 
 	healthHandler := HealthHandler{DB: db}
@@ -39,6 +39,11 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 	mux.Handle("GET /api/my/profile", authenticator.RequireUser(getPortalHandler))
 	mux.Handle("PUT /api/my/settings", authenticator.RequireUser(updateSettingsHandler))
 	mux.Handle("POST /api/my/api-key", authenticator.RequireUser(regenerateKeyHandler))
+
+	transactionHandler := TransactionHandler{DB: db, PublicURL: publicURL}
+	mux.Handle("POST /api/transactions", RequireMerchantApiKey(db, http.HandlerFunc(transactionHandler.Create)))
+	mux.Handle("GET /api/transactions", RequireMerchantApiKey(db, http.HandlerFunc(transactionHandler.FindByMerchantOrderID)))
+	mux.Handle("GET /api/transactions/{id}", RequireMerchantApiKey(db, http.HandlerFunc(transactionHandler.Get)))
 
 	return mux
 }

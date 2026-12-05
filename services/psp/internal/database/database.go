@@ -17,5 +17,6 @@ func Migrate(db *gorm.DB) error {
 		&models.ApiKey{},
 		&models.PaymentMethod{},
 		&models.ClientPaymentMethod{},
+		&models.PspTransaction{},
 	)
 }
