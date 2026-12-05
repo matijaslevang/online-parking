@@ -15,6 +15,7 @@ type Client = {
 type CreateClientResponse = {
   client: Client
   temporaryPassword: string
+  apiKey: string
 }
 
 const emptyForm = { name: '', email: '', contactFirstName: '', contactLastName: '' }
@@ -82,12 +83,15 @@ export function ClientsPage() {
         <div className="rounded border border-amber-300 bg-amber-50 p-4 text-sm">
           <p>
             Client <strong>{createdClient.client.name}</strong> registered (merchant ID:{' '}
-            <span className="font-mono">{createdClient.client.merchantId}</span>). Temporary password:
+            <span className="font-mono">{createdClient.client.merchantId}</span>).
           </p>
-          <p className="my-2 font-mono text-base">{createdClient.temporaryPassword}</p>
+          <p className="mt-2">Temporary password:</p>
+          <p className="mb-2 font-mono text-base">{createdClient.temporaryPassword}</p>
+          <p>API key:</p>
+          <p className="mb-2 break-all font-mono text-base">{createdClient.apiKey}</p>
           <p>
-            Give it to the client securely. It is shown only once. On first login the client must change it and set up
-            an authenticator app.
+            Give both to the client securely. They are shown only once. On first login the client must change the
+            password and set up an authenticator app.
           </p>
         </div>
       )}

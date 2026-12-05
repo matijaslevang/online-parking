@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"psp/internal/apikey"
 	"psp/internal/auth"
 	"psp/internal/keycloak"
 	"psp/internal/models"
@@ -31,6 +32,7 @@ type createClientRequest struct {
 type createClientResponse struct {
 	Client            models.Client `json:"client"`
 	TemporaryPassword string        `json:"temporaryPassword"`
+	ApiKey            string        `json:"apiKey"`
 }
 
 func (h ClientHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -42,8 +44,9 @@ func (h ClientHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, clients)
 }
 
-// Create registers a client and its login account. The temporary password is returned only once
-// and is never stored by the PSP. The client must change it on first login.
+// Create registers a client, its login account and its first API key. The temporary password and
+// the API key are returned only once and are never stored in plain text. The client must change
+// the password on first login.
 func (h ClientHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var request createClientRequest
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
@@ -96,16 +99,30 @@ func (h ClientHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	superAdmin, _ := auth.UserFromContext(r.Context())
 	client := models.Client{
+		MerchantID:       generateMerchantID(),
 		Name:             request.Name,
 		Email:            request.Email,
 		ContactFirstName: request.ContactFirstName,
 		ContactLastName:  request.ContactLastName,
+		Active:           true,
 		KeycloakUserID:   keycloakUserID,
 		CreatedByUserID:  superAdmin.ID,
-		Active:           true,
-		MerchantID:       generateMerchantID(),
 	}
-	if err := h.DB.Create(&client).Error; err != nil {
+	generatedKey := apikey.Generate()
+
+	err = h.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&client).Error; err != nil {
+			return err
+		}
+		key := models.ApiKey{
+			ClientID:  client.ID,
+			KeyPrefix: generatedKey.Prefix,
+			KeyHash:   generatedKey.Hash,
+			Status:    models.ApiKeyActive,
+		}
+		return tx.Create(&key).Error
+	})
+	if err != nil {
 		log.Printf("create client: save: %v", err)
 		h.deleteKeycloakUser(r, keycloakUserID)
 		writeError(w, http.StatusInternalServerError, "could not save client")
@@ -113,7 +130,11 @@ func (h ClientHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("client %d (%s) registered by user %s", client.ID, client.Name, superAdmin.ID)
-	writeJSON(w, http.StatusCreated, createClientResponse{Client: client, TemporaryPassword: temporaryPassword})
+	writeJSON(w, http.StatusCreated, createClientResponse{
+		Client:            client,
+		TemporaryPassword: temporaryPassword,
+		ApiKey:            generatedKey.FullKey,
+	})
 }
 
 // Keeps Keycloak and the PSP database consistent when registration fails halfway.
@@ -121,6 +142,10 @@ func (h ClientHandler) deleteKeycloakUser(r *http.Request, keycloakUserID string
 	if err := h.Keycloak.DeleteUser(r.Context(), keycloakUserID); err != nil {
 		log.Printf("create client: could not delete keycloak user %s: %v", keycloakUserID, err)
 	}
+}
+
+func generateMerchantID() string {
+	return "mch_" + strings.ToLower(rand.Text())
 }
 
 // rand.Text returns 26 random characters (A-Z, 2-7). Lowercased, it must still contain
@@ -134,8 +159,4 @@ func generateTemporaryPassword() string {
 			return password
 		}
 	}
-}
-
-func generateMerchantID() string {
-	return "mch_" + strings.ToLower(rand.Text())
 }
