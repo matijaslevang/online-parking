@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"psp/internal/auth"
 	"psp/internal/models"
 )
 
@@ -41,7 +40,7 @@ const listMethodsColumns = `payment_methods.id AS payment_method_id,
 
 // List returns the payment methods of the logged-in client.
 func (h PaymentMethodHandler) List(w http.ResponseWriter, r *http.Request) {
-	client, found := h.loggedInClient(w, r)
+	client, found := loggedInClient(h.DB, w, r)
 	if !found {
 		return
 	}
@@ -64,7 +63,7 @@ func (h PaymentMethodHandler) List(w http.ResponseWriter, r *http.Request) {
 // SetActive turns one payment method of the logged-in client on or off.
 // The client row is locked so two parallel requests cannot switch off the last two active methods.
 func (h PaymentMethodHandler) SetActive(w http.ResponseWriter, r *http.Request) {
-	client, found := h.loggedInClient(w, r)
+	client, found := loggedInClient(h.DB, w, r)
 	if !found {
 		return
 	}
@@ -127,21 +126,4 @@ func (h PaymentMethodHandler) SetActive(w http.ResponseWriter, r *http.Request) 
 
 	log.Printf("client %d set payment method %d active=%t", client.ID, methodID, *request.Active)
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h PaymentMethodHandler) loggedInClient(w http.ResponseWriter, r *http.Request) (models.Client, bool) {
-	user, _ := auth.UserFromContext(r.Context())
-
-	var client models.Client
-	err := h.DB.Where("keycloak_user_id = ?", user.ID).First(&client).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		writeError(w, http.StatusNotFound, "client not found")
-		return models.Client{}, false
-	}
-	if err != nil {
-		log.Printf("load logged-in client: %v", err)
-		writeError(w, http.StatusInternalServerError, "could not load client")
-		return models.Client{}, false
-	}
-	return client, true
 }

@@ -3,6 +3,7 @@ import { useAuth } from 'react-oidc-context'
 import { apiFetch } from './api/apiFetch'
 import { ClientsPage } from './clients/ClientsPage'
 import { PaymentMethodsPage } from './payment-methods/PaymentMethodsPage'
+import { ClientPortalPage } from './portal/ClientPortalPage'
 
 type CurrentUser = {
   id: string
@@ -46,6 +47,7 @@ function App() {
       </header>
       {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}
       {isSuperAdmin && <ClientsPage />}
+      {isMerchant && <ClientPortalPage />}
       {isMerchant && <PaymentMethodsPage />}
     </main>
   )
