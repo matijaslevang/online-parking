@@ -45,5 +45,8 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 	mux.Handle("GET /api/transactions", RequireMerchantApiKey(db, http.HandlerFunc(transactionHandler.FindByMerchantOrderID)))
 	mux.Handle("GET /api/transactions/{id}", RequireMerchantApiKey(db, http.HandlerFunc(transactionHandler.Get)))
 
+	payHandler := PayHandler{DB: db}
+	mux.HandleFunc("GET /api/pay/{id}", payHandler.Get)
+
 	return mux
 }
