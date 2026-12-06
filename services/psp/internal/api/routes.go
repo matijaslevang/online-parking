@@ -7,9 +7,10 @@ import (
 
 	"psp/internal/auth"
 	"psp/internal/keycloak"
+	"psp/internal/plugin"
 )
 
-func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *keycloak.AdminClient, publicURL string) http.Handler {
+func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *keycloak.AdminClient, registry *plugin.Registry, publicURL string) http.Handler {
 	mux := http.NewServeMux()
 
 	healthHandler := HealthHandler{DB: db}
@@ -47,6 +48,9 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 
 	payHandler := PayHandler{DB: db}
 	mux.HandleFunc("GET /api/pay/{id}", payHandler.Get)
+
+	selectMethodHandler := SelectMethodHandler{DB: db, Registry: registry, PublicURL: publicURL}
+	mux.HandleFunc("POST /api/pay/{id}/select-method", selectMethodHandler.SelectMethod)
 
 	return mux
 }

@@ -101,6 +101,8 @@ services:
     environment:
       PORT: "8080"
       PSP_PUBLIC_URL: https://psp.localhost
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/psp?sslmode=disable
       KEYCLOAK_ISSUER_URL: https://auth.localhost/realms/psp
       # auth.localhost is not reachable inside containers, so signing keys are fetched from Keycloak directly.

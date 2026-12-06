@@ -12,12 +12,20 @@ func Connect(databaseURL string) (*gorm.DB, error) {
 }
 
 func Migrate(db *gorm.DB) error {
-	return db.AutoMigrate(
+	err := db.AutoMigrate(
 		&models.Client{},
 		&models.ApiKey{},
 		&models.PaymentMethod{},
 		&models.ClientPaymentMethod{},
 		&models.PspTransaction{},
 		&models.TransactionStatusHistory{},
+		&models.PaymentAttempt{},
 	)
+	if err != nil {
+		return err
+	}
+
+	// Allows only one active attempt per transaction, even when two requests arrive at the same time.
+	return db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_attempt
+		ON payment_attempts (transaction_id) WHERE status IN ('INITIATED', 'PENDING')`).Error
 }

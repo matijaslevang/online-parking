@@ -21,6 +21,11 @@ type Config struct {
 
 	// Public address of the PSP, used to build the redirect URL returned to clients.
 	PublicURL string
+
+	// PayPal sandbox credentials. If they are empty, the PayPal method is not registered.
+	PayPalClientID     string
+	PayPalClientSecret string
+	PayPalBaseURL      string
 }
 
 func Load() (Config, error) {
@@ -37,6 +42,10 @@ func Load() (Config, error) {
 		KeycloakClientSecret: os.Getenv("KEYCLOAK_CLIENT_SECRET"),
 
 		PublicURL: strings.TrimRight(os.Getenv("PSP_PUBLIC_URL"), "/"),
+
+		PayPalClientID:     os.Getenv("PAYPAL_CLIENT_ID"),
+		PayPalClientSecret: os.Getenv("PAYPAL_CLIENT_SECRET"),
+		PayPalBaseURL:      getEnv("PAYPAL_BASE_URL", "https://api-m.sandbox.paypal.com"),
 	}
 
 	if cfg.DatabaseURL == "" {

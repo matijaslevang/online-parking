@@ -9,6 +9,8 @@ import (
 	"psp/internal/config"
 	"psp/internal/database"
 	"psp/internal/keycloak"
+	"psp/internal/plugin"
+	"psp/internal/plugin/paypal"
 )
 
 func main() {
@@ -30,9 +32,18 @@ func main() {
 		log.Fatalf("seed payment methods: %v", err)
 	}
 
+	registry := plugin.NewRegistry()
+	if cfg.PayPalClientID != "" && cfg.PayPalClientSecret != "" {
+		if err := registry.Register(paypal.New(cfg.PayPalClientID, cfg.PayPalClientSecret, cfg.PayPalBaseURL)); err != nil {
+			log.Fatalf("register paypal plugin: %v", err)
+		}
+	} else {
+		log.Printf("PAYPAL_CLIENT_ID or PAYPAL_CLIENT_SECRET is empty, PayPal method is disabled")
+	}
+
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
 	keycloakAdmin := keycloak.NewAdminClient(cfg.KeycloakURL, cfg.KeycloakRealm, cfg.KeycloakClientID, cfg.KeycloakClientSecret)
-	router := api.NewRouter(db, authenticator, keycloakAdmin, cfg.PublicURL)
+	router := api.NewRouter(db, authenticator, keycloakAdmin, registry, cfg.PublicURL)
 
 	log.Printf("psp service listening on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {
