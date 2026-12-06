@@ -1,6 +1,7 @@
 package models
 
 import (
+	"slices"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -16,6 +17,13 @@ const (
 	TransactionRefunded      = "REFUNDED"
 )
 
+var allowedTransitions = map[string][]string{
+	TransactionCreated:       {TransactionPending, TransactionExpired},
+	TransactionPending:       {TransactionSuccess, TransactionFailed, TransactionExpired},
+	TransactionSuccess:       {TransactionRefundPending},
+	TransactionRefundPending: {TransactionRefunded},
+}
+
 type PspTransaction struct {
 	ID                string          `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
 	ClientID          uint            `gorm:"not null;uniqueIndex:idx_client_order"`
@@ -28,4 +36,9 @@ type PspTransaction struct {
 	ExpiresAt         time.Time       `gorm:"not null"`
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+}
+
+// CanTransitionTo reports whether the status change is allowed. Final statuses have no transitions.
+func (transaction PspTransaction) CanTransitionTo(newStatus string) bool {
+	return slices.Contains(allowedTransitions[transaction.Status], newStatus)
 }

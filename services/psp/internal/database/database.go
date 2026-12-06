@@ -18,5 +18,6 @@ func Migrate(db *gorm.DB) error {
 		&models.PaymentMethod{},
 		&models.ClientPaymentMethod{},
 		&models.PspTransaction{},
+		&models.TransactionStatusHistory{},
 	)
 }
