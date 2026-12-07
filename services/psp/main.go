@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 
@@ -11,6 +12,7 @@ import (
 	"psp/internal/keycloak"
 	"psp/internal/plugin"
 	"psp/internal/plugin/paypal"
+	"psp/internal/poller"
 )
 
 func main() {
@@ -40,6 +42,9 @@ func main() {
 	} else {
 		log.Printf("PAYPAL_CLIENT_ID or PAYPAL_CLIENT_SECRET is empty, PayPal method is disabled")
 	}
+
+	statusPoller := poller.Poller{DB: db, Registry: registry}
+	go statusPoller.Run(context.Background())
 
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
 	keycloakAdmin := keycloak.NewAdminClient(cfg.KeycloakURL, cfg.KeycloakRealm, cfg.KeycloakClientID, cfg.KeycloakClientSecret)

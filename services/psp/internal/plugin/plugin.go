@@ -55,15 +55,21 @@ type InitResult struct {
 	RedirectURL string
 }
 
+// StatusRequest carries the expected amount and currency, so the plugin can check what was really charged.
 type StatusRequest struct {
 	AttemptID  string
 	ExternalID string
+	Amount     string
+	Currency   string
 }
 
+// StatusResult.Status is AttemptSuccess, AttemptFailed or AttemptPending (not final yet).
+// ReadyToFinalize means the customer approved the payment but it was not completed yet (see Finalizer).
 type StatusResult struct {
 	Status            string
 	ExternalReference string
 	FailureReason     string
+	ReadyToFinalize   bool
 }
 
 // FinalizeRequest carries the expected amount and currency, so the plugin can check what was really charged.

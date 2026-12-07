@@ -40,6 +40,29 @@ type Plugin struct {
 	tokenExpiresAt time.Time
 }
 
+type capture struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Amount struct {
+		CurrencyCode string `json:"currency_code"`
+		Value        string `json:"value"`
+	} `json:"amount"`
+}
+
+type orderResponse struct {
+	ID            string `json:"id"`
+	Status        string `json:"status"`
+	PurchaseUnits []struct {
+		Payments struct {
+			Captures []capture `json:"captures"`
+		} `json:"payments"`
+	} `json:"purchase_units"`
+	Links []struct {
+		Href string `json:"href"`
+		Rel  string `json:"rel"`
+	} `json:"links"`
+}
+
 func New(clientID string, clientSecret string, baseURL string) *Plugin {
 	return &Plugin{
 		clientID:     clientID,
@@ -97,7 +120,7 @@ func (p *Plugin) Init(ctx context.Context, request plugin.InitRequest) (plugin.I
 		return plugin.InitResult{}, err
 	}
 
-	statusCode, responseBody, err := p.call(ctx, token, "/v2/checkout/orders", request.AttemptID, requestBody)
+	statusCode, responseBody, err := p.send(ctx, http.MethodPost, token, "/v2/checkout/orders", request.AttemptID, requestBody)
 	if err != nil {
 		return plugin.InitResult{}, fmt.Errorf("paypal create order: %w", err)
 	}
@@ -105,13 +128,7 @@ func (p *Plugin) Init(ctx context.Context, request plugin.InitRequest) (plugin.I
 		return plugin.InitResult{}, fmt.Errorf("paypal create order: status %d: %s", statusCode, responseBody)
 	}
 
-	var order struct {
-		ID    string `json:"id"`
-		Links []struct {
-			Href string `json:"href"`
-			Rel  string `json:"rel"`
-		} `json:"links"`
-	}
+	var order orderResponse
 	if err := json.Unmarshal(responseBody, &order); err != nil {
 		return plugin.InitResult{}, fmt.Errorf("paypal create order: invalid response: %w", err)
 	}
@@ -133,7 +150,7 @@ func (p *Plugin) Finalize(ctx context.Context, request plugin.FinalizeRequest) (
 	}
 
 	path := "/v2/checkout/orders/" + url.PathEscape(request.ExternalID) + "/capture"
-	statusCode, responseBody, err := p.call(ctx, token, path, "capture-"+request.AttemptID, nil)
+	statusCode, responseBody, err := p.send(ctx, http.MethodPost, token, path, "capture-"+request.AttemptID, nil)
 	if err != nil {
 		return plugin.FinalizeResult{}, fmt.Errorf("paypal capture: %w", err)
 	}
@@ -145,48 +162,80 @@ func (p *Plugin) Finalize(ctx context.Context, request plugin.FinalizeRequest) (
 		return plugin.FinalizeResult{}, fmt.Errorf("paypal capture: status %d: %s", statusCode, responseBody)
 	}
 
-	var order struct {
-		PurchaseUnits []struct {
-			Payments struct {
-				Captures []struct {
-					ID     string `json:"id"`
-					Status string `json:"status"`
-					Amount struct {
-						CurrencyCode string `json:"currency_code"`
-						Value        string `json:"value"`
-					} `json:"amount"`
-				} `json:"captures"`
-			} `json:"payments"`
-		} `json:"purchase_units"`
+	firstCapture, err := parseFirstCapture(responseBody)
+	if err != nil {
+		return plugin.FinalizeResult{}, fmt.Errorf("paypal capture: %w", err)
 	}
-	if err := json.Unmarshal(responseBody, &order); err != nil {
-		return plugin.FinalizeResult{}, fmt.Errorf("paypal capture: invalid response: %w", err)
-	}
-	if len(order.PurchaseUnits) == 0 || len(order.PurchaseUnits[0].Payments.Captures) == 0 {
-		return plugin.FinalizeResult{}, errors.New("paypal capture: response has no capture")
-	}
-	capture := order.PurchaseUnits[0].Payments.Captures[0]
-
-	switch capture.Status {
-	case "COMPLETED":
-		if !sameAmount(capture.Amount.Value, request.Amount) || capture.Amount.CurrencyCode != request.Currency {
-			reason := fmt.Sprintf("captured %s %s, expected %s %s", capture.Amount.Value, capture.Amount.CurrencyCode, request.Amount, request.Currency)
-			return plugin.FinalizeResult{Status: plugin.AttemptFailed, ExternalReference: capture.ID, FailureReason: reason}, nil
-		}
-		return plugin.FinalizeResult{Status: plugin.AttemptSuccess, ExternalReference: capture.ID}, nil
-	case "DECLINED", "FAILED":
-		return plugin.FinalizeResult{Status: plugin.AttemptFailed, ExternalReference: capture.ID, FailureReason: "capture " + capture.Status}, nil
-	default:
-		return plugin.FinalizeResult{Status: plugin.AttemptPending, ExternalReference: capture.ID}, nil
-	}
+	return checkCapture(firstCapture, request.Amount, request.Currency), nil
 }
 
+// CheckStatus reads the PayPal order. It is used when the customer never came back to the PSP.
 func (p *Plugin) CheckStatus(ctx context.Context, request plugin.StatusRequest) (plugin.StatusResult, error) {
-	return plugin.StatusResult{}, errors.New("paypal status check is not implemented yet")
+	token, err := p.accessToken(ctx)
+	if err != nil {
+		return plugin.StatusResult{}, err
+	}
+
+	path := "/v2/checkout/orders/" + url.PathEscape(request.ExternalID)
+	statusCode, responseBody, err := p.send(ctx, http.MethodGet, token, path, "", nil)
+	if err != nil {
+		return plugin.StatusResult{}, fmt.Errorf("paypal get order: %w", err)
+	}
+	if statusCode != http.StatusOK {
+		return plugin.StatusResult{}, fmt.Errorf("paypal get order: status %d: %s", statusCode, responseBody)
+	}
+
+	var order orderResponse
+	if err := json.Unmarshal(responseBody, &order); err != nil {
+		return plugin.StatusResult{}, fmt.Errorf("paypal get order: invalid response: %w", err)
+	}
+
+	switch order.Status {
+	case "COMPLETED":
+		firstCapture, err := parseFirstCapture(responseBody)
+		if err != nil {
+			return plugin.StatusResult{}, fmt.Errorf("paypal get order: %w", err)
+		}
+		result := checkCapture(firstCapture, request.Amount, request.Currency)
+		return plugin.StatusResult{Status: result.Status, ExternalReference: result.ExternalReference, FailureReason: result.FailureReason}, nil
+	case "APPROVED":
+		return plugin.StatusResult{Status: plugin.AttemptPending, ReadyToFinalize: true}, nil
+	case "VOIDED":
+		return plugin.StatusResult{Status: plugin.AttemptFailed, FailureReason: "order voided"}, nil
+	default:
+		return plugin.StatusResult{Status: plugin.AttemptPending}, nil
+	}
 }
 
 func (p *Plugin) Refund(ctx context.Context, request plugin.RefundRequest) (plugin.RefundResult, error) {
 	return plugin.RefundResult{}, errors.New("paypal refund is not implemented yet")
+}
+
+func parseFirstCapture(responseBody []byte) (capture, error) {
+	var order orderResponse
+	if err := json.Unmarshal(responseBody, &order); err != nil {
+		return capture{}, fmt.Errorf("invalid response: %w", err)
+	}
+	if len(order.PurchaseUnits) == 0 || len(order.PurchaseUnits[0].Payments.Captures) == 0 {
+		return capture{}, errors.New("response has no capture")
+	}
+	return order.PurchaseUnits[0].Payments.Captures[0], nil
+}
+
+// checkCapture turns a PayPal capture into a result and rejects a wrong amount or currency.
+func checkCapture(charged capture, expectedAmount string, expectedCurrency string) plugin.FinalizeResult {
+	switch charged.Status {
+	case "COMPLETED":
+		if !sameAmount(charged.Amount.Value, expectedAmount) || charged.Amount.CurrencyCode != expectedCurrency {
+			reason := fmt.Sprintf("captured %s %s, expected %s %s", charged.Amount.Value, charged.Amount.CurrencyCode, expectedAmount, expectedCurrency)
+			return plugin.FinalizeResult{Status: plugin.AttemptFailed, ExternalReference: charged.ID, FailureReason: reason}
+		}
+		return plugin.FinalizeResult{Status: plugin.AttemptSuccess, ExternalReference: charged.ID}
+	case "DECLINED", "FAILED":
+		return plugin.FinalizeResult{Status: plugin.AttemptFailed, ExternalReference: charged.ID, FailureReason: "capture " + charged.Status}
+	default:
+		return plugin.FinalizeResult{Status: plugin.AttemptPending, ExternalReference: charged.ID}
+	}
 }
 
 func interpretCaptureRejection(responseBody []byte) (plugin.FinalizeResult, error) {
@@ -223,15 +272,17 @@ func sameAmount(first string, second string) bool {
 	return firstAmount.Equal(secondAmount)
 }
 
-// call sends an authorized JSON POST. The request id makes a repeated call return the first result instead of acting twice.
-func (p *Plugin) call(ctx context.Context, token string, path string, requestID string, body []byte) (int, []byte, error) {
-	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, p.baseURL+path, bytes.NewReader(body))
+// send sends an authorized request. A request id makes a repeated POST return the first result instead of acting twice.
+func (p *Plugin) send(ctx context.Context, method string, token string, path string, requestID string, body []byte) (int, []byte, error) {
+	httpRequest, err := http.NewRequestWithContext(ctx, method, p.baseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return 0, nil, err
 	}
 	httpRequest.Header.Set("Authorization", "Bearer "+token)
 	httpRequest.Header.Set("Content-Type", "application/json")
-	httpRequest.Header.Set("PayPal-Request-Id", requestID)
+	if requestID != "" {
+		httpRequest.Header.Set("PayPal-Request-Id", requestID)
+	}
 
 	response, err := p.httpClient.Do(httpRequest)
 	if err != nil {
