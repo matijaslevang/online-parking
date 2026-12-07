@@ -13,12 +13,20 @@ import (
 	"sync"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"psp/internal/plugin"
 )
 
 // PayPal does not support every currency (for example RSD). All of these use 2 decimal places.
 var supportedCurrencies = map[string]bool{
 	"EUR": true, "USD": true, "GBP": true, "CHF": true, "CAD": true, "AUD": true,
+}
+
+// For these 422 issues the payment is not finished yet, so the attempt must stay PENDING and be checked again later.
+var notFinalIssues = map[string]bool{
+	"ORDER_ALREADY_CAPTURED": true,
+	"ORDER_NOT_APPROVED":     true,
 }
 
 type Plugin struct {
@@ -89,23 +97,12 @@ func (p *Plugin) Init(ctx context.Context, request plugin.InitRequest) (plugin.I
 		return plugin.InitResult{}, err
 	}
 
-	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, p.baseURL+"/v2/checkout/orders", bytes.NewReader(requestBody))
-	if err != nil {
-		return plugin.InitResult{}, err
-	}
-	httpRequest.Header.Set("Authorization", "Bearer "+token)
-	httpRequest.Header.Set("Content-Type", "application/json")
-	httpRequest.Header.Set("PayPal-Request-Id", request.AttemptID)
-
-	response, err := p.httpClient.Do(httpRequest)
+	statusCode, responseBody, err := p.call(ctx, token, "/v2/checkout/orders", request.AttemptID, requestBody)
 	if err != nil {
 		return plugin.InitResult{}, fmt.Errorf("paypal create order: %w", err)
 	}
-	defer response.Body.Close()
-	responseBody, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
-
-	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusCreated {
-		return plugin.InitResult{}, fmt.Errorf("paypal create order: status %d: %s", response.StatusCode, responseBody)
+	if statusCode != http.StatusOK && statusCode != http.StatusCreated {
+		return plugin.InitResult{}, fmt.Errorf("paypal create order: status %d: %s", statusCode, responseBody)
 	}
 
 	var order struct {
@@ -127,12 +124,123 @@ func (p *Plugin) Init(ctx context.Context, request plugin.InitRequest) (plugin.I
 	return plugin.InitResult{}, errors.New("paypal create order: response has no approval link")
 }
 
+// Finalize captures the approved order and checks that the charged amount and currency are the expected ones.
+// A returned error means the result is unknown, so the caller must keep the attempt pending.
+func (p *Plugin) Finalize(ctx context.Context, request plugin.FinalizeRequest) (plugin.FinalizeResult, error) {
+	token, err := p.accessToken(ctx)
+	if err != nil {
+		return plugin.FinalizeResult{}, err
+	}
+
+	path := "/v2/checkout/orders/" + url.PathEscape(request.ExternalID) + "/capture"
+	statusCode, responseBody, err := p.call(ctx, token, path, "capture-"+request.AttemptID, nil)
+	if err != nil {
+		return plugin.FinalizeResult{}, fmt.Errorf("paypal capture: %w", err)
+	}
+
+	if statusCode == http.StatusUnprocessableEntity {
+		return interpretCaptureRejection(responseBody)
+	}
+	if statusCode != http.StatusOK && statusCode != http.StatusCreated {
+		return plugin.FinalizeResult{}, fmt.Errorf("paypal capture: status %d: %s", statusCode, responseBody)
+	}
+
+	var order struct {
+		PurchaseUnits []struct {
+			Payments struct {
+				Captures []struct {
+					ID     string `json:"id"`
+					Status string `json:"status"`
+					Amount struct {
+						CurrencyCode string `json:"currency_code"`
+						Value        string `json:"value"`
+					} `json:"amount"`
+				} `json:"captures"`
+			} `json:"payments"`
+		} `json:"purchase_units"`
+	}
+	if err := json.Unmarshal(responseBody, &order); err != nil {
+		return plugin.FinalizeResult{}, fmt.Errorf("paypal capture: invalid response: %w", err)
+	}
+	if len(order.PurchaseUnits) == 0 || len(order.PurchaseUnits[0].Payments.Captures) == 0 {
+		return plugin.FinalizeResult{}, errors.New("paypal capture: response has no capture")
+	}
+	capture := order.PurchaseUnits[0].Payments.Captures[0]
+
+	switch capture.Status {
+	case "COMPLETED":
+		if !sameAmount(capture.Amount.Value, request.Amount) || capture.Amount.CurrencyCode != request.Currency {
+			reason := fmt.Sprintf("captured %s %s, expected %s %s", capture.Amount.Value, capture.Amount.CurrencyCode, request.Amount, request.Currency)
+			return plugin.FinalizeResult{Status: plugin.AttemptFailed, ExternalReference: capture.ID, FailureReason: reason}, nil
+		}
+		return plugin.FinalizeResult{Status: plugin.AttemptSuccess, ExternalReference: capture.ID}, nil
+	case "DECLINED", "FAILED":
+		return plugin.FinalizeResult{Status: plugin.AttemptFailed, ExternalReference: capture.ID, FailureReason: "capture " + capture.Status}, nil
+	default:
+		return plugin.FinalizeResult{Status: plugin.AttemptPending, ExternalReference: capture.ID}, nil
+	}
+}
+
 func (p *Plugin) CheckStatus(ctx context.Context, request plugin.StatusRequest) (plugin.StatusResult, error) {
 	return plugin.StatusResult{}, errors.New("paypal status check is not implemented yet")
 }
 
 func (p *Plugin) Refund(ctx context.Context, request plugin.RefundRequest) (plugin.RefundResult, error) {
 	return plugin.RefundResult{}, errors.New("paypal refund is not implemented yet")
+}
+
+func interpretCaptureRejection(responseBody []byte) (plugin.FinalizeResult, error) {
+	var rejection struct {
+		Name    string `json:"name"`
+		Details []struct {
+			Issue string `json:"issue"`
+		} `json:"details"`
+	}
+	_ = json.Unmarshal(responseBody, &rejection)
+
+	reason := rejection.Name
+	for _, detail := range rejection.Details {
+		if notFinalIssues[detail.Issue] {
+			return plugin.FinalizeResult{}, fmt.Errorf("paypal capture: order is not ready: %s", detail.Issue)
+		}
+		reason = detail.Issue
+	}
+	if reason == "" {
+		reason = "capture rejected"
+	}
+	return plugin.FinalizeResult{Status: plugin.AttemptFailed, FailureReason: reason}, nil
+}
+
+func sameAmount(first string, second string) bool {
+	firstAmount, err := decimal.NewFromString(first)
+	if err != nil {
+		return false
+	}
+	secondAmount, err := decimal.NewFromString(second)
+	if err != nil {
+		return false
+	}
+	return firstAmount.Equal(secondAmount)
+}
+
+// call sends an authorized JSON POST. The request id makes a repeated call return the first result instead of acting twice.
+func (p *Plugin) call(ctx context.Context, token string, path string, requestID string, body []byte) (int, []byte, error) {
+	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, p.baseURL+path, bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, err
+	}
+	httpRequest.Header.Set("Authorization", "Bearer "+token)
+	httpRequest.Header.Set("Content-Type", "application/json")
+	httpRequest.Header.Set("PayPal-Request-Id", requestID)
+
+	response, err := p.httpClient.Do(httpRequest)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer response.Body.Close()
+
+	responseBody, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	return response.StatusCode, responseBody, err
 }
 
 // accessToken returns a cached OAuth token and requests a new one shortly before it expires.

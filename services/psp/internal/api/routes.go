@@ -52,5 +52,9 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 	selectMethodHandler := SelectMethodHandler{DB: db, Registry: registry, PublicURL: publicURL}
 	mux.HandleFunc("POST /api/pay/{id}/select-method", selectMethodHandler.SelectMethod)
 
+	payReturnHandler := PayReturnHandler{DB: db, Registry: registry, PublicURL: publicURL}
+	mux.HandleFunc("GET /api/pay/attempts/{id}/return", payReturnHandler.Return)
+	mux.HandleFunc("GET /api/pay/attempts/{id}/cancel", payReturnHandler.Cancel)
+
 	return mux
 }

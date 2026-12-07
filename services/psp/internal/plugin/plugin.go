@@ -32,6 +32,12 @@ type PaymentPlugin interface {
 	Refund(ctx context.Context, request RefundRequest) (RefundResult, error)
 }
 
+// Finalizer is implemented by plugins where the customer comes back from the provider
+// and the PSP must complete the payment (for example the PayPal capture).
+type Finalizer interface {
+	Finalize(ctx context.Context, request FinalizeRequest) (FinalizeResult, error)
+}
+
 type InitRequest struct {
 	AttemptID       string
 	TransactionID   string
@@ -55,6 +61,22 @@ type StatusRequest struct {
 }
 
 type StatusResult struct {
+	Status            string
+	ExternalReference string
+	FailureReason     string
+}
+
+// FinalizeRequest carries the expected amount and currency, so the plugin can check what was really charged.
+type FinalizeRequest struct {
+	AttemptID  string
+	ExternalID string
+	Amount     string
+	Currency   string
+}
+
+// FinalizeResult.Status is AttemptSuccess, AttemptFailed or AttemptPending (not final yet).
+// ExternalReference is the provider's payment id (for example the PayPal capture id).
+type FinalizeResult struct {
 	Status            string
 	ExternalReference string
 	FailureReason     string
