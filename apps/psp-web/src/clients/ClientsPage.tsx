@@ -17,6 +17,7 @@ type CreateClientResponse = {
   client: Client
   temporaryPassword: string
   apiKey: string
+  callbackSecret: string
 }
 
 const emptyForm = { name: '', email: '', contactFirstName: '', contactLastName: '' }
@@ -100,8 +101,10 @@ export function ClientsPage() {
           <p className="mb-2 font-mono text-base">{createdClient.temporaryPassword}</p>
           <p>API key:</p>
           <p className="mb-2 break-all font-mono text-base">{createdClient.apiKey}</p>
+          <p>Callback secret:</p>
+          <p className="mb-2 break-all font-mono text-base">{createdClient.callbackSecret}</p>
           <p>
-            Give both to the client securely. They are shown only once. On first login the client must change the
+            Give all three to the client securely. They are shown only once. On first login the client must change the
             password and set up an authenticator app.
           </p>
         </div>

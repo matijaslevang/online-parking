@@ -21,11 +21,16 @@ type Client = {
 type Profile = {
   client: Client
   apiKeys: ApiKey[]
+  callbackSecretSet: boolean
 }
 
 type RegenerateResponse = {
   apiKey: string
   key: ApiKey
+}
+
+type RegenerateSecretResponse = {
+  callbackSecret: string
 }
 
 type Settings = {
@@ -39,6 +44,7 @@ export function ClientPortalPage() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [newApiKey, setNewApiKey] = useState('')
+  const [newCallbackSecret, setNewCallbackSecret] = useState('')
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
 
@@ -80,6 +86,24 @@ export function ClientPortalPage() {
       if (profile) {
         const revokedKeys = profile.apiKeys.map((key) => (key.status === 'ACTIVE' ? { ...key, status: 'REVOKED' } : key))
         setProfile({ ...profile, apiKeys: [response.key, ...revokedKeys] })
+      }
+    } catch (error) {
+      setErrorMessage((error as Error).message)
+    }
+  }
+
+  async function handleGenerateCallbackSecret() {
+    const warning = 'The current callback secret will stop working. Update it in your system right after this. Continue?'
+    if (profile?.callbackSecretSet && !window.confirm(warning)) {
+      return
+    }
+    setErrorMessage('')
+    setMessage('')
+    try {
+      const response = await apiFetch<RegenerateSecretResponse>('/my/callback-secret', { method: 'POST' })
+      setNewCallbackSecret(response.callbackSecret)
+      if (profile) {
+        setProfile({ ...profile, callbackSecretSet: true })
       }
     } catch (error) {
       setErrorMessage((error as Error).message)
@@ -138,6 +162,29 @@ export function ClientPortalPage() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="space-y-3 rounded border border-slate-200 bg-white p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">Callback secret</h2>
+            <p className="text-sm text-slate-500">
+              Used to verify the signature of status callbacks. Status: {profile.callbackSecretSet ? 'set' : 'not set'}
+            </p>
+          </div>
+          <button
+            onClick={handleGenerateCallbackSecret}
+            className="rounded bg-slate-800 px-4 py-2 text-sm text-white hover:bg-slate-700"
+          >
+            Generate callback secret
+          </button>
+        </div>
+        {newCallbackSecret && (
+          <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+            <p>New callback secret (shown only once, the previous one no longer works):</p>
+            <p className="break-all font-mono text-base">{newCallbackSecret}</p>
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleSaveSettings} className="space-y-3 rounded border border-slate-200 bg-white p-4">
