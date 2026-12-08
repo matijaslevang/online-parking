@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"psp/internal/models"
 )
@@ -15,7 +16,17 @@ var (
 	ErrConcurrentUpdate  = errors.New("transaction was changed by another request")
 )
 
+// Statuses the client is told about with a callback.
+var callbackStatuses = map[string]bool{
+	models.TransactionSuccess:  true,
+	models.TransactionFailed:   true,
+	models.TransactionExpired:  true,
+	models.TransactionRefunded: true,
+}
+
 // Apply moves a transaction to a new status and writes the history row in the same database transaction.
+// For statuses the client must be told about, the callback delivery row is written in that same transaction,
+// so a callback is never lost when the PSP stops right after the change.
 // The update only succeeds if status and version are still the ones that were read, so two parallel
 // requests cannot both apply a change. The loser gets ErrConcurrentUpdate and decides what to do
 // after reloading the transaction (for example, treat it as already done).
@@ -39,13 +50,27 @@ func Apply(db *gorm.DB, transactionID string, newStatus string, source string) e
 			return ErrConcurrentUpdate
 		}
 
+		now := time.Now().UTC()
 		history := models.TransactionStatusHistory{
 			TransactionID: current.ID,
 			OldStatus:     current.Status,
 			NewStatus:     newStatus,
 			Source:        source,
-			ChangedAt:     time.Now().UTC(),
+			ChangedAt:     now,
 		}
-		return tx.Create(&history).Error
+		if err := tx.Create(&history).Error; err != nil {
+			return err
+		}
+
+		if !callbackStatuses[newStatus] {
+			return nil
+		}
+		delivery := models.CallbackDelivery{
+			TransactionID: current.ID,
+			Status:        newStatus,
+			State:         models.DeliveryPending,
+			NextAttemptAt: now,
+		}
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&delivery).Error
 	})
 }

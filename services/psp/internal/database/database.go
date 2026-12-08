@@ -20,6 +20,7 @@ func Migrate(db *gorm.DB) error {
 		&models.PspTransaction{},
 		&models.TransactionStatusHistory{},
 		&models.PaymentAttempt{},
+		&models.CallbackDelivery{},
 	)
 	if err != nil {
 		return err

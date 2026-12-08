@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"os"
 	"strings"
@@ -26,6 +27,9 @@ type Config struct {
 	PayPalClientID     string
 	PayPalClientSecret string
 	PayPalBaseURL      string
+
+	// 32-byte AES key (64 hex characters) that protects the callback secrets of clients.
+	CallbackEncryptionKey []byte
 }
 
 func Load() (Config, error) {
@@ -75,6 +79,12 @@ func Load() (Config, error) {
 	if cfg.PublicURL == "" {
 		return Config{}, errors.New("PSP_PUBLIC_URL is required")
 	}
+
+	key, err := hex.DecodeString(os.Getenv("CALLBACK_ENCRYPTION_KEY"))
+	if err != nil || len(key) != 32 {
+		return Config{}, errors.New("CALLBACK_ENCRYPTION_KEY is required and must be 64 hex characters")
+	}
+	cfg.CallbackEncryptionKey = key
 
 	return cfg, nil
 }

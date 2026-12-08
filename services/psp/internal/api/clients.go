@@ -14,13 +14,15 @@ import (
 
 	"psp/internal/apikey"
 	"psp/internal/auth"
+	"psp/internal/callback"
 	"psp/internal/keycloak"
 	"psp/internal/models"
 )
 
 type ClientHandler struct {
-	DB       *gorm.DB
-	Keycloak *keycloak.AdminClient
+	DB            *gorm.DB
+	Keycloak      *keycloak.AdminClient
+	EncryptionKey []byte
 }
 
 type createClientRequest struct {
@@ -34,6 +36,7 @@ type createClientResponse struct {
 	Client            models.Client `json:"client"`
 	TemporaryPassword string        `json:"temporaryPassword"`
 	ApiKey            string        `json:"apiKey"`
+	CallbackSecret    string        `json:"callbackSecret"`
 }
 
 type clientListItem struct {
@@ -60,8 +63,8 @@ func (h ClientHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, clients)
 }
 
-// Create registers a client, its login account, its first API key and all payment methods.
-// The temporary password and the API key are returned only once and are never stored in plain text.
+// Create registers a client, its login account, its first API key, its callback secret and all payment methods.
+// The temporary password, the API key and the callback secret are returned only once and are never stored in plain text.
 // The client must change the password on first login.
 func (h ClientHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var request createClientRequest
@@ -95,6 +98,14 @@ func (h ClientHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	callbackSecret := callback.GenerateSecret()
+	encryptedSecret, err := callback.Encrypt(h.EncryptionKey, callbackSecret)
+	if err != nil {
+		log.Printf("create client: encrypt callback secret: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not create client")
+		return
+	}
+
 	temporaryPassword := generateTemporaryPassword()
 	keycloakUserID, err := h.Keycloak.CreateUser(r.Context(), keycloak.NewUser{
 		Email:             request.Email,
@@ -115,14 +126,15 @@ func (h ClientHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	superAdmin, _ := auth.UserFromContext(r.Context())
 	client := models.Client{
-		MerchantID:       generateMerchantID(),
-		Name:             request.Name,
-		Email:            request.Email,
-		ContactFirstName: request.ContactFirstName,
-		ContactLastName:  request.ContactLastName,
-		Active:           true,
-		KeycloakUserID:   keycloakUserID,
-		CreatedByUserID:  superAdmin.ID,
+		MerchantID:              generateMerchantID(),
+		Name:                    request.Name,
+		Email:                   request.Email,
+		ContactFirstName:        request.ContactFirstName,
+		ContactLastName:         request.ContactLastName,
+		CallbackSecretEncrypted: encryptedSecret,
+		Active:                  true,
+		KeycloakUserID:          keycloakUserID,
+		CreatedByUserID:         superAdmin.ID,
 	}
 	generatedKey := apikey.Generate()
 
@@ -165,6 +177,7 @@ func (h ClientHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Client:            client,
 		TemporaryPassword: temporaryPassword,
 		ApiKey:            generatedKey.FullKey,
+		CallbackSecret:    callbackSecret,
 	})
 }
 

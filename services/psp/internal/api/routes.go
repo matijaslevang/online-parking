@@ -10,7 +10,7 @@ import (
 	"psp/internal/plugin"
 )
 
-func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *keycloak.AdminClient, registry *plugin.Registry, publicURL string) http.Handler {
+func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *keycloak.AdminClient, registry *plugin.Registry, publicURL string, encryptionKey []byte) http.Handler {
 	mux := http.NewServeMux()
 
 	healthHandler := HealthHandler{DB: db}
@@ -19,7 +19,7 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 	currentUserHandler := auth.RequireAnyRole(http.HandlerFunc(GetCurrentUser), "super-admin", "merchant")
 	mux.Handle("GET /api/me", authenticator.RequireUser(currentUserHandler))
 
-	clientHandler := ClientHandler{DB: db, Keycloak: keycloakAdmin}
+	clientHandler := ClientHandler{DB: db, Keycloak: keycloakAdmin, EncryptionKey: encryptionKey}
 	listClientsHandler := auth.RequireAnyRole(http.HandlerFunc(clientHandler.List), "super-admin")
 	createClientHandler := auth.RequireAnyRole(http.HandlerFunc(clientHandler.Create), "super-admin")
 	setClientActiveHandler := auth.RequireAnyRole(http.HandlerFunc(clientHandler.SetActive), "super-admin")
@@ -33,13 +33,15 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 	mux.Handle("GET /api/my/payment-methods", authenticator.RequireUser(listMethodsHandler))
 	mux.Handle("PATCH /api/my/payment-methods/{id}/active", authenticator.RequireUser(setMethodActiveHandler))
 
-	portalHandler := ClientPortalHandler{DB: db}
+	portalHandler := ClientPortalHandler{DB: db, EncryptionKey: encryptionKey}
 	getPortalHandler := auth.RequireAnyRole(http.HandlerFunc(portalHandler.Get), "merchant")
 	updateSettingsHandler := auth.RequireAnyRole(http.HandlerFunc(portalHandler.UpdateSettings), "merchant")
 	regenerateKeyHandler := auth.RequireAnyRole(http.HandlerFunc(portalHandler.RegenerateApiKey), "merchant")
+	regenerateSecretHandler := auth.RequireAnyRole(http.HandlerFunc(portalHandler.RegenerateCallbackSecret), "merchant")
 	mux.Handle("GET /api/my/profile", authenticator.RequireUser(getPortalHandler))
 	mux.Handle("PUT /api/my/settings", authenticator.RequireUser(updateSettingsHandler))
 	mux.Handle("POST /api/my/api-key", authenticator.RequireUser(regenerateKeyHandler))
+	mux.Handle("POST /api/my/callback-secret", authenticator.RequireUser(regenerateSecretHandler))
 
 	transactionHandler := TransactionHandler{DB: db, PublicURL: publicURL}
 	mux.Handle("POST /api/transactions", RequireMerchantApiKey(db, http.HandlerFunc(transactionHandler.Create)))

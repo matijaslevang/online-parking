@@ -10,16 +10,19 @@ import (
 	"gorm.io/gorm/clause"
 
 	"psp/internal/apikey"
+	"psp/internal/callback"
 	"psp/internal/models"
 )
 
 type ClientPortalHandler struct {
-	DB *gorm.DB
+	DB            *gorm.DB
+	EncryptionKey []byte
 }
 
 type portalResponse struct {
-	Client  models.Client   `json:"client"`
-	ApiKeys []models.ApiKey `json:"apiKeys"`
+	Client            models.Client   `json:"client"`
+	ApiKeys           []models.ApiKey `json:"apiKeys"`
+	CallbackSecretSet bool            `json:"callbackSecretSet"`
 }
 
 type updateSettingsRequest struct {
@@ -34,7 +37,11 @@ type regenerateApiKeyResponse struct {
 	Key    models.ApiKey `json:"key"`
 }
 
-// Get returns the profile and API keys of the logged-in client. Key hashes are never returned.
+type regenerateCallbackSecretResponse struct {
+	CallbackSecret string `json:"callbackSecret"`
+}
+
+// Get returns the profile and API keys of the logged-in client. Key hashes and the callback secret are never returned.
 func (h ClientPortalHandler) Get(w http.ResponseWriter, r *http.Request) {
 	client, found := loggedInClient(h.DB, w, r)
 	if !found {
@@ -47,7 +54,11 @@ func (h ClientPortalHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load api keys")
 		return
 	}
-	writeJSON(w, http.StatusOK, portalResponse{Client: client, ApiKeys: keys})
+	writeJSON(w, http.StatusOK, portalResponse{
+		Client:            client,
+		ApiKeys:           keys,
+		CallbackSecretSet: client.CallbackSecretEncrypted != "",
+	})
 }
 
 // UpdateSettings saves the redirect and callback URLs. An empty value clears the URL.
@@ -130,6 +141,30 @@ func (h ClientPortalHandler) RegenerateApiKey(w http.ResponseWriter, r *http.Req
 
 	log.Printf("client %d regenerated its api key (new prefix %s)", client.ID, newKey.KeyPrefix)
 	writeJSON(w, http.StatusCreated, regenerateApiKeyResponse{ApiKey: generatedKey.FullKey, Key: newKey})
+}
+
+// RegenerateCallbackSecret replaces the secret used to sign callbacks. The new secret is returned only once.
+func (h ClientPortalHandler) RegenerateCallbackSecret(w http.ResponseWriter, r *http.Request) {
+	client, found := loggedInClient(h.DB, w, r)
+	if !found {
+		return
+	}
+
+	newSecret := callback.GenerateSecret()
+	encryptedSecret, err := callback.Encrypt(h.EncryptionKey, newSecret)
+	if err != nil {
+		log.Printf("encrypt callback secret for client %d: %v", client.ID, err)
+		writeError(w, http.StatusInternalServerError, "could not regenerate callback secret")
+		return
+	}
+	if err := h.DB.Model(&client).Update("callback_secret_encrypted", encryptedSecret).Error; err != nil {
+		log.Printf("save callback secret for client %d: %v", client.ID, err)
+		writeError(w, http.StatusInternalServerError, "could not regenerate callback secret")
+		return
+	}
+
+	log.Printf("client %d regenerated its callback secret", client.ID)
+	writeJSON(w, http.StatusCreated, regenerateCallbackSecretResponse{CallbackSecret: newSecret})
 }
 
 func isHTTPURL(value string) bool {

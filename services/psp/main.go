@@ -7,6 +7,7 @@ import (
 
 	"psp/internal/api"
 	"psp/internal/auth"
+	"psp/internal/callback"
 	"psp/internal/config"
 	"psp/internal/database"
 	"psp/internal/keycloak"
@@ -46,9 +47,12 @@ func main() {
 	statusPoller := poller.Poller{DB: db, Registry: registry}
 	go statusPoller.Run(context.Background())
 
+	callbackDispatcher := callback.Dispatcher{DB: db, EncryptionKey: cfg.CallbackEncryptionKey}
+	go callbackDispatcher.Run(context.Background())
+
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
 	keycloakAdmin := keycloak.NewAdminClient(cfg.KeycloakURL, cfg.KeycloakRealm, cfg.KeycloakClientID, cfg.KeycloakClientSecret)
-	router := api.NewRouter(db, authenticator, keycloakAdmin, registry, cfg.PublicURL)
+	router := api.NewRouter(db, authenticator, keycloakAdmin, registry, cfg.PublicURL, cfg.CallbackEncryptionKey)
 
 	log.Printf("psp service listening on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {
