@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from 'react-oidc-context'
 import { apiFetch } from './api/apiFetch'
-
-type CurrentUser = {
-  id: string
-  username: string
-  email: string
-  name: string
-  roles: string[]
-}
+import type { CurrentUser } from './api/types'
+import { ErrorText } from './components/ui'
+import { AppShell, type PageId } from './layout/AppShell'
+import { HistoryPage } from './pages/HistoryPage'
+import { PaymentsPage, type PendingPayment } from './pages/PaymentsPage'
+import { SessionsPage } from './pages/SessionsPage'
+import { VehiclesPage } from './pages/VehiclesPage'
+import { ZonesPage } from './pages/ZonesPage'
 
 function App() {
   const auth = useAuth()
+  const [page, setPage] = useState<PageId>('zones')
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
+  const [pendingPayment, setPendingPayment] = useState<PendingPayment | null>(null)
 
   useEffect(() => {
     apiFetch<CurrentUser>('/me')
@@ -22,24 +24,18 @@ function App() {
   }, [])
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-2 bg-slate-50 text-slate-800">
-      <h1 className="text-3xl font-semibold">Online Parking</h1>
-      {currentUser && (
-        <>
-          <p>
-            Logged in as {currentUser.name} ({currentUser.username})
-          </p>
-          <p className="text-sm text-slate-500">Roles: {currentUser.roles.join(', ')}</p>
-        </>
+    <AppShell page={page} onPageChange={setPage} currentUser={currentUser} onLogout={() => auth.signoutRedirect()}>
+      {errorMessage && (
+        <div className="mb-4">
+          <ErrorText message={errorMessage} />
+        </div>
       )}
-      {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}
-      <button
-        className="mt-4 rounded bg-slate-800 px-4 py-2 text-sm text-white hover:bg-slate-700"
-        onClick={() => auth.signoutRedirect()}
-      >
-        Log out
-      </button>
-    </main>
+      {page === 'zones' && <ZonesPage onOrderCreated={(payment) => { setPendingPayment(payment); setPage('payments') }} />}
+      {page === 'payments' && <PaymentsPage payment={pendingPayment} onBrowseLocations={() => setPage('zones')} onPaymentConfirmed={() => { setPendingPayment(null); setPage('sessions') }} />}
+      {page === 'vehicles' && <VehiclesPage />}
+      {page === 'sessions' && <SessionsPage onOrderCreated={(payment) => { setPendingPayment(payment); setPage('payments') }} />}
+      {page === 'history' && <HistoryPage />}
+    </AppShell>
   )
 }
 
