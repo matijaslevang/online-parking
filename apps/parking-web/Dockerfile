@@ -5,6 +5,4 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 EXPOSE 5173
-# Docker Compose mounts an anonymous node_modules volume in development. Keep it
-# synchronized with the committed lockfile so new dependencies are available.
-CMD ["sh", "-c", "npm ci && npm run dev"]
+CMD ["npm", "run", "dev"]
