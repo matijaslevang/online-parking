@@ -21,8 +21,17 @@ func main() {
 		log.Fatalf("connect database: %v", err)
 	}
 
+	if err := database.Migrate(db); err != nil {
+		log.Fatalf("migrate database: %v", err)
+	}
+
+	if err := database.Seed(db); err != nil {
+		log.Fatalf("seed database: %v", err)
+	}
+
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
-	router := api.NewRouter(db, authenticator)
+	geocoder := api.NewNominatimGeocoder(cfg.NominatimURL)
+	router := api.NewRouter(db, authenticator, geocoder)
 
 	log.Printf("parking service listening on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {

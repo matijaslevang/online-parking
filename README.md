@@ -78,6 +78,12 @@ Without mkcert, `generate.sh` creates a self-signed certificate. The browser the
 
 Change the number of instances with `docker compose up --scale psp=3 --scale bank=3`.
 
+After a web app's dependencies change (`package.json`), rebuild it and replace its `node_modules` volume. Otherwise the container keeps the old packages:
+
+```sh
+docker compose up --build -V parking-web
+```
+
 ## Run a single service or app
 
 Start only the database (and Keycloak if needed):

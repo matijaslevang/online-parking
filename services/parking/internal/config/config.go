@@ -11,6 +11,7 @@ type Config struct {
 	KeycloakIssuerURL string
 	KeycloakJWKSURL   string
 	KeycloakAudience  string
+	NominatimURL      string
 }
 
 func Load() (Config, error) {
@@ -20,6 +21,7 @@ func Load() (Config, error) {
 		KeycloakIssuerURL: os.Getenv("KEYCLOAK_ISSUER_URL"),
 		KeycloakJWKSURL:   os.Getenv("KEYCLOAK_JWKS_URL"),
 		KeycloakAudience:  os.Getenv("KEYCLOAK_AUDIENCE"),
+		NominatimURL:      getEnv("NOMINATIM_URL", "https://nominatim.openstreetmap.org"),
 	}
 
 	if cfg.DatabaseURL == "" {
