@@ -39,9 +39,7 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, geocoder SegmentG
 
 	orderHandler := OrderHandler{DB: db}
 	createOrderHandler := auth.RequireAnyRole(http.HandlerFunc(orderHandler.Create), "user")
-	confirmDevelopmentPaymentHandler := auth.RequireAnyRole(http.HandlerFunc(orderHandler.ConfirmDevelopmentPayment), "user")
 	mux.Handle("POST /api/orders", authenticator.RequireUser(createOrderHandler))
-	mux.Handle("POST /api/orders/{id}/development-confirm", authenticator.RequireUser(confirmDevelopmentPaymentHandler))
 
 	sessionHandler := SessionHandler{DB: db}
 	listActiveSessionsHandler := auth.RequireAnyRole(http.HandlerFunc(sessionHandler.ListActive), "user")

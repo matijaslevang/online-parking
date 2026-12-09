@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react'
 import type { CurrentUser } from '../api/types'
 
-export type PageId = 'zones' | 'payments' | 'vehicles' | 'sessions' | 'history'
+export type PageId = 'zones' | 'vehicles' | 'sessions' | 'history'
 
 const pages: { id: PageId; label: string }[] = [
   { id: 'zones', label: 'Parking locations' },
-  { id: 'payments', label: 'Payments' },
   { id: 'vehicles', label: 'Vehicles' },
   { id: 'sessions', label: 'Active parking' },
   { id: 'history', label: 'History' },

@@ -4,11 +4,7 @@ import type { MapSegment, ParkingLocation, ParkingOrder, Vehicle } from '../api/
 import { NoviSadZoneMap } from '../components/NoviSadZoneMap'
 import { EmptyState, ErrorText, LoadingText, PageIntro, inputClass, primaryButtonClass } from '../components/ui'
 import { formatExtensionPolicy, formatMinuteOfDay, formatMinutes, formatMoney, formatRateUnit } from '../format'
-import type { PendingPayment } from './PaymentsPage'
-
-type ZonesPageProps = { onOrderCreated: (payment: PendingPayment) => void }
-
-export function ZonesPage({ onOrderCreated }: ZonesPageProps) {
+export function ZonesPage() {
   const [locations, setLocations] = useState<ParkingLocation[]>([])
   const [errorMessage, setErrorMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
@@ -109,17 +105,18 @@ export function ZonesPage({ onOrderCreated }: ZonesPageProps) {
           </article>
         ))}
       </div>
-      {purchaseLocation && <PurchasePanel location={purchaseLocation} onClose={() => setPurchaseLocation(null)} onOrderCreated={onOrderCreated} />}
+      {purchaseLocation && <PurchasePanel location={purchaseLocation} onClose={() => setPurchaseLocation(null)} />}
     </section>
   )
 }
 
-function PurchasePanel({ location, onClose, onOrderCreated }: { location: ParkingLocation; onClose: () => void; onOrderCreated: (payment: PendingPayment) => void }) {
+function PurchasePanel({ location, onClose }: { location: ParkingLocation; onClose: () => void }) {
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [vehicleID, setVehicleID] = useState('')
   const [duration, setDuration] = useState(String(location.minDurationMinutes))
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [createdOrder, setCreatedOrder] = useState<ParkingOrder | null>(null)
 
   useEffect(() => { apiFetch<Vehicle[]>('/vehicles').then(setVehicles).catch((error: Error) => setErrorMessage(error.message)) }, [])
 
@@ -132,18 +129,23 @@ function PurchasePanel({ location, onClose, onOrderCreated }: { location: Parkin
         method: 'POST',
         body: { parkingLocationId: location.id, vehicleId: Number(vehicleID), durationMinutes: Number(duration), idempotencyKey: crypto.randomUUID() },
       })
-      onOrderCreated({ order: next, location })
+      setCreatedOrder(next)
     } catch (error) { setErrorMessage((error as Error).message) } finally { setIsSubmitting(false) }
   }
 
   return <div className="fixed inset-0 z-1000 overflow-y-auto bg-slate-950/40 p-4"><div className="mx-auto mt-10 max-w-lg rounded bg-white p-6 shadow-xl">
     <div className="flex items-start justify-between gap-4"><div><h3 className="text-lg font-semibold">Buy parking — {location.street}</h3><p className="text-sm text-slate-500">{location.streetFrom} – {location.streetTo}. The server validates the duration and calculates the total.</p></div><button type="button" onClick={onClose} className="text-slate-500">Close</button></div>
-    <form onSubmit={submit} className="mt-5 space-y-4">
+    {createdOrder && (
+      <p className="mt-5 rounded bg-amber-50 p-4 text-sm text-amber-900">
+        Order created for {formatMoney(createdOrder.amountMinor, createdOrder.currency)}. It is awaiting payment; payment through the PSP is not connected yet.
+      </p>
+    )}
+    {!createdOrder && <form onSubmit={submit} className="mt-5 space-y-4">
       <label className="flex flex-col gap-1 text-sm">Vehicle<select required value={vehicleID} onChange={(event) => setVehicleID(event.target.value)} className={inputClass}><option value="">Select a vehicle</option>{vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.licencePlate}{vehicle.label ? ` — ${vehicle.label}` : ''}</option>)}</select></label>
       {vehicles.length === 0 && <p className="text-sm text-amber-700">Add a vehicle before buying parking.</p>}
       <label className="flex flex-col gap-1 text-sm">Duration (minutes)<input required type="number" min={location.minDurationMinutes} max={location.maxDurationMinutes} value={duration} onChange={(event) => setDuration(event.target.value)} className={inputClass} /></label>
       <ErrorText message={errorMessage} /><button type="submit" disabled={isSubmitting || !vehicleID} className={primaryButtonClass}>{isSubmitting ? 'Calculating…' : 'Continue to payment'}</button>
-    </form>
+    </form>}
   </div></div>
 }
 

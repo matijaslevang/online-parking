@@ -184,7 +184,10 @@ func (h SessionHandler) CreateExtension(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusCreated, toOrderResponse(order))
 }
 
-var errExtensionAlreadyPending = errors.New("extension already pending")
+var (
+	errSessionNotExtendable    = errors.New("session is not extendable")
+	errExtensionAlreadyPending = errors.New("extension already pending")
+)
 
 func (h SessionHandler) ListHistory(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(w, r)

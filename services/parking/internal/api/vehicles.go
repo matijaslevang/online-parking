@@ -71,7 +71,7 @@ func (h VehicleHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.DB.Create(&vehicle).Error; err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			writeError(w, http.StatusConflict, "a vehicle with this licence plate already exists")
+			writeError(w, http.StatusConflict, "you already saved a vehicle with this licence plate")
 			return
 		}
 		log.Printf("create vehicle for user %s: %v", user.ID, err)
@@ -122,7 +122,7 @@ func (h VehicleHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			writeError(w, http.StatusConflict, "a vehicle with this licence plate already exists")
+			writeError(w, http.StatusConflict, "you already saved a vehicle with this licence plate")
 			return
 		}
 		log.Printf("update vehicle %d: %v", vehicle.ID, err)

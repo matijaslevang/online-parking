@@ -8,7 +8,10 @@ import (
 )
 
 func Connect(databaseURL string) (*gorm.DB, error) {
-	return gorm.Open(postgres.Open(databaseURL), &gorm.Config{})
+	return gorm.Open(postgres.Open(databaseURL), &gorm.Config{
+		// Converts database errors such as unique violations into gorm errors like gorm.ErrDuplicatedKey.
+		TranslateError: true,
+	})
 }
 
 func Migrate(db *gorm.DB) error {
