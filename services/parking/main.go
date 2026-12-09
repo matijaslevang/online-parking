@@ -30,7 +30,8 @@ func main() {
 	}
 
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
-	router := api.NewRouter(db, authenticator)
+	geocoder := api.NewNominatimGeocoder(cfg.NominatimURL)
+	router := api.NewRouter(db, authenticator, geocoder)
 
 	log.Printf("parking service listening on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {
