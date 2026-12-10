@@ -28,6 +28,10 @@ type Config struct {
 	PayPalClientSecret string
 	PayPalBaseURL      string
 
+	// Acquirer bank API. If the secret is empty, the CARD and QR methods are not registered.
+	BankURL    string
+	BankSecret string
+
 	// 32-byte AES key (64 hex characters) that protects the callback secrets of clients.
 	CallbackEncryptionKey []byte
 }
@@ -50,6 +54,9 @@ func Load() (Config, error) {
 		PayPalClientID:     os.Getenv("PAYPAL_CLIENT_ID"),
 		PayPalClientSecret: os.Getenv("PAYPAL_CLIENT_SECRET"),
 		PayPalBaseURL:      getEnv("PAYPAL_BASE_URL", "https://api-m.sandbox.paypal.com"),
+
+		BankURL:    getEnv("BANK_URL", "http://bank:8080"),
+		BankSecret: os.Getenv("BANK_HMAC_SECRET"),
 	}
 
 	if cfg.DatabaseURL == "" {

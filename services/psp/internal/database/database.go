@@ -27,6 +27,13 @@ func Migrate(db *gorm.DB) error {
 	}
 
 	// Allows only one active attempt per transaction, even when two requests arrive at the same time.
-	return db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_attempt
+	err = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_attempt
 		ON payment_attempts (transaction_id) WHERE status IN ('INITIATED', 'PENDING')`).Error
+	if err != nil {
+		return err
+	}
+
+	// STAN is a 6-digit number, so the sequence starts again after 999999. The bank also uses the timestamp
+	// to tell requests apart, so a repeated STAN is not a problem.
+	return db.Exec(`CREATE SEQUENCE IF NOT EXISTS stan_sequence MINVALUE 1 MAXVALUE 999999 CYCLE`).Error
 }

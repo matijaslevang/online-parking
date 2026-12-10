@@ -12,6 +12,7 @@ import (
 	"psp/internal/database"
 	"psp/internal/keycloak"
 	"psp/internal/plugin"
+	"psp/internal/plugin/bank"
 	"psp/internal/plugin/paypal"
 	"psp/internal/poller"
 )
@@ -42,6 +43,17 @@ func main() {
 		}
 	} else {
 		log.Printf("PAYPAL_CLIENT_ID or PAYPAL_CLIENT_SECRET is empty, PayPal method is disabled")
+	}
+
+	if cfg.BankSecret != "" {
+		if err := registry.Register(bank.New("CARD", cfg.BankURL, cfg.BankSecret)); err != nil {
+			log.Fatalf("register card plugin: %v", err)
+		}
+		if err := registry.Register(bank.New("QR", cfg.BankURL, cfg.BankSecret)); err != nil {
+			log.Fatalf("register QR plugin: %v", err)
+		}
+	} else {
+		log.Printf("BANK_HMAC_SECRET is empty, CARD and QR methods are disabled")
 	}
 
 	statusPoller := poller.Poller{DB: db, Registry: registry}

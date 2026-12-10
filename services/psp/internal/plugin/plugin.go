@@ -1,6 +1,9 @@
 package plugin
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 const (
 	AttemptInitiated = "INITIATED"
@@ -38,6 +41,8 @@ type Finalizer interface {
 	Finalize(ctx context.Context, request FinalizeRequest) (FinalizeResult, error)
 }
 
+// BankMerchantID, STAN and PSPTimestamp are used only by bank plugins (card and QR).
+// The bank identifies a PSP request by BankMerchantID + STAN + PSPTimestamp.
 type InitRequest struct {
 	AttemptID       string
 	TransactionID   string
@@ -46,6 +51,9 @@ type InitRequest struct {
 	Currency        string
 	ReturnURL       string
 	CancelURL       string
+	BankMerchantID  string
+	STAN            string
+	PSPTimestamp    time.Time
 }
 
 // InitResult.RedirectURL is where the customer is sent next (for example the PayPal approval page).

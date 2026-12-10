@@ -16,6 +16,7 @@ type Client = {
   failedUrl: string
   errorUrl: string
   callbackUrl: string
+  bankMerchantId: string
 }
 
 type Profile = {
@@ -38,6 +39,7 @@ type Settings = {
   failedUrl: string
   errorUrl: string
   callbackUrl: string
+  bankMerchantId: string
 }
 
 export function ClientPortalPage() {
@@ -57,6 +59,7 @@ export function ClientPortalPage() {
           failedUrl: loaded.client.failedUrl,
           errorUrl: loaded.client.errorUrl,
           callbackUrl: loaded.client.callbackUrl,
+          bankMerchantId: loaded.client.bankMerchantId,
         })
       })
       .catch((error: Error) => setErrorMessage(error.message))
@@ -188,11 +191,21 @@ export function ClientPortalPage() {
       </div>
 
       <form onSubmit={handleSaveSettings} className="space-y-3 rounded border border-slate-200 bg-white p-4">
-        <h2 className="text-lg font-semibold">URLs</h2>
+        <h2 className="text-lg font-semibold">Settings</h2>
         <UrlField label="Success URL" value={settings.successUrl} onChange={(successUrl) => setSettings({ ...settings, successUrl })} />
         <UrlField label="Failed URL" value={settings.failedUrl} onChange={(failedUrl) => setSettings({ ...settings, failedUrl })} />
         <UrlField label="Error URL" value={settings.errorUrl} onChange={(errorUrl) => setSettings({ ...settings, errorUrl })} />
         <UrlField label="Callback URL" value={settings.callbackUrl} onChange={(callbackUrl) => setSettings({ ...settings, callbackUrl })} />
+        <label className="flex flex-col gap-1 text-sm">
+          Bank merchant ID (from the acquirer bank, needed for card and QR payments)
+          <input
+            type="text"
+            value={settings.bankMerchantId}
+            onChange={(event) => setSettings({ ...settings, bankMerchantId: event.target.value })}
+            maxLength={50}
+            className="rounded border border-slate-300 px-2 py-1"
+          />
+        </label>
         <button type="submit" className="rounded bg-slate-800 px-4 py-2 text-sm text-white hover:bg-slate-700">
           Save
         </button>

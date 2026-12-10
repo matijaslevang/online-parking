@@ -109,6 +109,9 @@ services:
       PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
       PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
       CALLBACK_ENCRYPTION_KEY: ${CALLBACK_ENCRYPTION_KEY:?set in .env}
+      BANK_URL: http://bank:8080
+      # Shared with the bank. The PSP signs every bank request with it.
+      BANK_HMAC_SECRET: ${BANK_PSP_HMAC_SECRET:?set in .env}
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/psp?sslmode=disable
       KEYCLOAK_ISSUER_URL: https://auth.localhost/realms/psp
       # auth.localhost is not reachable inside containers, so signing keys are fetched from Keycloak directly.
