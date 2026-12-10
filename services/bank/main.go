@@ -9,6 +9,7 @@ import (
 	"bank/internal/auth"
 	"bank/internal/config"
 	"bank/internal/database"
+	"bank/internal/exchange"
 	"bank/internal/pspnotify"
 )
 
@@ -35,7 +36,8 @@ func main() {
 	go notifier.Run(context.Background())
 
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
-	router := api.NewRouter(db, authenticator, cfg.PSPSecret, cfg.PublicURL)
+	rates := exchange.NewRates(cfg.ExchangeRateURL)
+	router := api.NewRouter(db, authenticator, cfg.PSPSecret, cfg.PublicURL, rates)
 
 	log.Printf("bank service listening on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {

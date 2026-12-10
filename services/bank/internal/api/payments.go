@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"math/big"
@@ -16,6 +17,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"bank/internal/exchange"
 	"bank/internal/models"
 	"bank/internal/signature"
 )
@@ -34,6 +36,7 @@ type PaymentHandler struct {
 	DB        *gorm.DB
 	PSPSecret string
 	PublicURL string
+	Rates     *exchange.Rates
 }
 
 type createPaymentRequest struct {
@@ -88,6 +91,18 @@ func (h PaymentHandler) Create(w http.ResponseWriter, r *http.Request) {
 		log.Printf("load merchant %s: %v", request.MerchantID, err)
 		writeError(w, http.StatusInternalServerError, "could not create payment")
 		return
+	}
+
+	// IPS QR supports only RSD, so the amount is converted once and the customer sees a fixed RSD amount.
+	if payment.Method == models.PaymentMethodQR {
+		amountRSDMinor, rate, err := h.Rates.ToRSD(r.Context(), payment.AmountMinor, payment.Currency)
+		if err != nil {
+			log.Printf("convert %d %s to RSD: %v", payment.AmountMinor, payment.Currency, err)
+			writeError(w, http.StatusBadGateway, "exchange rate is not available, try again later")
+			return
+		}
+		payment.AmountRSDMinor = amountRSDMinor
+		payment.ExchangeRate = rate
 	}
 
 	paymentID, err := newPaymentID()
@@ -197,4 +212,9 @@ func newPaymentID() (string, error) {
 		digits[index] = byte('0' + digit.Int64())
 	}
 	return string(digits), nil
+}
+
+// formatAmount turns minor units into a decimal string (1250 -> "12.50").
+func formatAmount(amountMinor int64) string {
+	return fmt.Sprintf("%d.%02d", amountMinor/100, amountMinor%100)
 }

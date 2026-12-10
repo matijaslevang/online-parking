@@ -14,6 +14,7 @@ type Config struct {
 	PublicURL         string
 	PSPSecret         string
 	PSPURL            string
+	ExchangeRateURL   string
 }
 
 func Load() (Config, error) {
@@ -26,6 +27,7 @@ func Load() (Config, error) {
 		PublicURL:         getEnv("BANK_PUBLIC_URL", "https://bank.localhost"),
 		PSPSecret:         os.Getenv("PSP_HMAC_SECRET"),
 		PSPURL:            getEnv("PSP_URL", "http://psp:8080"),
+		ExchangeRateURL:   getEnv("EXCHANGE_RATE_URL", "https://kurs.resenje.org"),
 	}
 
 	if cfg.DatabaseURL == "" {

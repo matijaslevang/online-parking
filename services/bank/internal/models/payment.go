@@ -16,6 +16,7 @@ const (
 
 // Payment is one payment requested by the PSP. PaymentID is the public id in the payment URL.
 // MerchantID + STAN + PSPTimestamp identify the PSP request, so a repeated request returns the same payment.
+// AmountRSDMinor and ExchangeRate are set for QR payments only, because IPS QR supports only RSD.
 // PSPNotifiedAt is set when the PSP accepted the final status (see pspnotify.Notifier).
 type Payment struct {
 	ID                  uint      `gorm:"primaryKey"`
@@ -25,6 +26,8 @@ type Payment struct {
 	PSPTimestamp        time.Time `gorm:"not null;uniqueIndex:idx_psp_request"`
 	AmountMinor         int64     `gorm:"not null"`
 	Currency            string    `gorm:"size:3;not null"`
+	AmountRSDMinor      int64     `gorm:"not null;default:0"`
+	ExchangeRate        float64   `gorm:"not null;default:0"`
 	Method              string    `gorm:"not null"`
 	Status              string    `gorm:"not null;index"`
 	ReturnURL           string    `gorm:"not null"`
