@@ -28,6 +28,8 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, pspSecret string,
 	qrPaymentHandler := QRPaymentHandler{DB: db}
 	validateQRHandler := auth.RequireAnyRole(http.HandlerFunc(qrPaymentHandler.Validate), "customer")
 	mux.Handle("POST /api/qr/validate", authenticator.RequireUser(validateQRHandler))
+	payQRHandler := auth.RequireAnyRole(http.HandlerFunc(qrPaymentHandler.Pay), "customer")
+	mux.Handle("POST /api/qr/pay", authenticator.RequireUser(payQRHandler))
 
 	return mux
 }

@@ -1,8 +1,12 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { payQRCode, SessionExpiredError } from '../api/qr';
+import { useAuth } from '../auth/AuthContext';
 
 type PaymentParams = {
+  qrCode?: string;
   paymentId?: string;
   recipientName?: string;
   recipientAccount?: string;
@@ -14,8 +18,11 @@ type PaymentParams = {
 
 export default function PaymentScreen() {
   const params = useLocalSearchParams<PaymentParams>();
+  const { accessToken, logOut } = useAuth();
   // A scanned payment must be paid exactly as the merchant created it, so its fields cannot be changed.
-  const fromQRCode = params.paymentId !== undefined;
+  const qrCode = params.qrCode;
+  const fromQRCode = qrCode !== undefined;
+  const [paying, setPaying] = useState(false);
 
   const [recipientName, setRecipientName] = useState(params.recipientName ?? '');
   const [recipientAccount, setRecipientAccount] = useState(params.recipientAccount ?? '');
@@ -27,7 +34,34 @@ export default function PaymentScreen() {
   const requiredFilled = recipientName !== '' && recipientAccount !== '' && amountRsd !== '' && paymentCode !== '';
 
   function handlePay() {
-    Alert.alert('Pay', 'Paying is not available yet.');
+    if (!qrCode || !accessToken) {
+      Alert.alert('Pay', 'Only payments scanned from an IPS QR code can be paid for now.');
+      return;
+    }
+    Alert.alert('Confirm payment', `Pay ${amountRsd} RSD to ${recipientName}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Pay', onPress: () => pay(qrCode, accessToken) },
+    ]);
+  }
+
+  async function pay(code: string, token: string) {
+    setPaying(true);
+    try {
+      const payment = await payQRCode(code, token);
+      Alert.alert('Payment successful', `${payment.amountRsd} RSD paid to ${recipientName}.`, [
+        { text: 'OK', onPress: () => router.dismissTo('/') },
+      ]);
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        Alert.alert('Logged out', error.message);
+        logOut();
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'The payment failed.';
+      Alert.alert('Payment failed', message);
+    } finally {
+      setPaying(false);
+    }
   }
 
   return (
@@ -60,11 +94,15 @@ export default function PaymentScreen() {
       <Field label="Reference number" value={reference} onChange={setReference} editable={!fromQRCode} />
 
       <Pressable
-        style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, !requiredFilled && styles.buttonDisabled]}
+        style={({ pressed }) => [
+          styles.button,
+          pressed && styles.buttonPressed,
+          (!requiredFilled || paying) && styles.buttonDisabled,
+        ]}
         onPress={handlePay}
-        disabled={!requiredFilled}
+        disabled={!requiredFilled || paying}
       >
-        <Text style={styles.buttonText}>Pay</Text>
+        {paying ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Pay</Text>}
       </Pressable>
     </ScrollView>
   );

@@ -25,6 +25,7 @@ export default function ScanScreen() {
       router.replace({
         pathname: '/payment',
         params: {
+          qrCode: result.data,
           paymentId: payment.paymentId,
           recipientName: payment.recipientName,
           recipientAccount: payment.recipientAccount,
