@@ -21,6 +21,14 @@ func main() {
 		log.Fatalf("connect database: %v", err)
 	}
 
+	if err := database.Migrate(db); err != nil {
+		log.Fatalf("migrate database: %v", err)
+	}
+
+	if err := database.Seed(db); err != nil {
+		log.Fatalf("seed database: %v", err)
+	}
+
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
 	router := api.NewRouter(db, authenticator)
 
