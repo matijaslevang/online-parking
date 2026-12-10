@@ -71,6 +71,11 @@ services:
       # auth.localhost is not reachable inside containers, so signing keys are fetched from Keycloak directly.
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/parking/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: parking-api
+      PSP_URL: http://psp:8080
+      # Issued in the PSP client portal for the parking client.
+      PSP_MERCHANT_ID: ${PARKING_PSP_MERCHANT_ID:-}
+      PSP_API_KEY: ${PARKING_PSP_API_KEY:-}
+      PSP_CALLBACK_SECRET: ${PARKING_PSP_CALLBACK_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy

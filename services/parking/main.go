@@ -8,6 +8,7 @@ import (
 	"parking/internal/auth"
 	"parking/internal/config"
 	"parking/internal/database"
+	"parking/internal/psp"
 )
 
 func main() {
@@ -31,7 +32,11 @@ func main() {
 
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
 	geocoder := api.NewNominatimGeocoder(cfg.NominatimURL)
-	router := api.NewRouter(db, authenticator, geocoder)
+	pspClient := psp.NewClient(cfg.PspURL, cfg.PspMerchantID, cfg.PspAPIKey)
+	if cfg.PspMerchantID == "" || cfg.PspAPIKey == "" || cfg.PspCallbackSecret == "" {
+		log.Printf("PSP_MERCHANT_ID, PSP_API_KEY or PSP_CALLBACK_SECRET is not set, payments will fail until they are")
+	}
+	router := api.NewRouter(db, authenticator, geocoder, pspClient, cfg.PspCallbackSecret)
 
 	log.Printf("parking service listening on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {

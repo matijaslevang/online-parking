@@ -1,4 +1,4 @@
-import { UserManager } from 'oidc-client-ts'
+import { UserManager, type User } from 'oidc-client-ts'
 
 const appUrl = window.location.origin + '/'
 
@@ -12,6 +12,7 @@ export const userManager = new UserManager({
   automaticSilentRenew: false,
 })
 
-export function removeLoginParamsFromUrl() {
-  window.history.replaceState({}, document.title, window.location.pathname)
+export function removeLoginParamsFromUrl(user: User | void) {
+  const returnPath = typeof user?.state === 'string' && user.state.startsWith('/') ? user.state : window.location.pathname
+  window.history.replaceState({}, document.title, returnPath)
 }

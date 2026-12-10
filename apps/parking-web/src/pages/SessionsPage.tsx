@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiFetch } from '../api/apiFetch'
+import { redirectToPayment } from '../api/payment'
 import type { ActiveSession, ParkingOrder } from '../api/types'
 import { EmptyState, ErrorText, LoadingText, PageIntro, inputClass, primaryButtonClass, secondaryButtonClass } from '../components/ui'
 import { formatInstant, formatMoney, formatRemaining } from '../format'
@@ -96,9 +97,17 @@ function ExtensionPanel({ session, onClose }: { session: ActiveSession; onClose:
     setErrorMessage('')
     setIsSubmitting(true)
     try {
-      const order = await apiFetch<ParkingOrder>(`/sessions/${session.id}/extensions`, { method: 'POST', body: { durationMinutes: Number(duration), idempotencyKey: crypto.randomUUID() } })
-      setCreatedOrder(order)
-    } catch (error) { setErrorMessage((error as Error).message) } finally { setIsSubmitting(false) }
+      // After a failed payment start, the retry reuses the order that was already created.
+      let order = createdOrder
+      if (!order) {
+        order = await apiFetch<ParkingOrder>(`/sessions/${session.id}/extensions`, { method: 'POST', body: { durationMinutes: Number(duration), idempotencyKey: crypto.randomUUID() } })
+        setCreatedOrder(order)
+      }
+      await redirectToPayment(order)
+    } catch (error) {
+      setErrorMessage((error as Error).message)
+      setIsSubmitting(false)
+    }
   }
-  return <div className="fixed inset-0 z-1000 overflow-y-auto bg-slate-950/40 p-4"><div className="mx-auto mt-10 max-w-lg rounded bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><h3 className="text-lg font-semibold">Extend parking</h3><p className="text-sm text-slate-500">{session.parkingLocationName} · expires {formatInstant(session.expiresAt, session.timeZone)}</p></div><button type="button" onClick={onClose} className="text-slate-500">Close</button></div>{createdOrder && <p className="mt-5 rounded bg-amber-50 p-4 text-sm text-amber-900">Extension order created for {formatMoney(createdOrder.amountMinor, createdOrder.currency)}. It is awaiting payment; payment through the PSP is not connected yet.</p>}{!createdOrder && <form onSubmit={submit} className="mt-5 space-y-4"><p className="text-sm text-slate-600">The server checks that the session is active, extension is permitted, its limit is not reached, and the added time fits the maximum parking duration.</p><label className="flex flex-col gap-1 text-sm">Additional duration (minutes)<input required type="number" min={session.minDurationMinutes} max={session.maxDurationMinutes} value={duration} onChange={(event) => setDuration(event.target.value)} className={inputClass} /></label>{errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}<div className="flex gap-2"><button type="submit" disabled={isSubmitting} className={primaryButtonClass}>{isSubmitting ? 'Calculating…' : 'Continue to payment'}</button><button type="button" onClick={onClose} className={secondaryButtonClass}>Cancel</button></div></form>}</div></div>
+  return <div className="fixed inset-0 z-1000 overflow-y-auto bg-slate-950/40 p-4"><div className="mx-auto mt-10 max-w-lg rounded bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><h3 className="text-lg font-semibold">Extend parking</h3><p className="text-sm text-slate-500">{session.parkingLocationName} · expires {formatInstant(session.expiresAt, session.timeZone)}</p></div><button type="button" onClick={onClose} className="text-slate-500">Close</button></div>{createdOrder && <p className="mt-5 rounded bg-slate-100 p-4 text-sm text-slate-700">Total: {formatMoney(createdOrder.amountMinor, createdOrder.currency)}</p>}<form onSubmit={submit} className="mt-5 space-y-4"><p className="text-sm text-slate-600">The server checks that the session is active, extension is permitted, its limit is not reached, and the added time fits the maximum parking duration.</p><label className="flex flex-col gap-1 text-sm">Additional duration (minutes)<input required disabled={createdOrder !== null} type="number" min={session.minDurationMinutes} max={session.maxDurationMinutes} value={duration} onChange={(event) => setDuration(event.target.value)} className={inputClass} /></label>{errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}<div className="flex gap-2"><button type="submit" disabled={isSubmitting} className={primaryButtonClass}>{isSubmitting ? 'Redirecting to payment…' : 'Continue to payment'}</button><button type="button" onClick={onClose} className={secondaryButtonClass}>Cancel</button></div></form></div></div>
 }

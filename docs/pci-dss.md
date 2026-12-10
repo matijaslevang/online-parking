@@ -33,6 +33,8 @@ Requirement numbers must match the official PCI DSS v4.0.1 document. Check each 
 | 8.3.7 | A new password cannot be one of the last 4 passwords. | Done |
 | 8.4.1, 8.4.2 | PSP users must use TOTP (Google or Microsoft Authenticator) in addition to the password. New merchants must set it up on first login. | Done |
 | 8.5.1 | A TOTP code can be used only once, so a stolen code cannot be replayed. | Done |
+| 8.6.2 | The parking system's PSP api key and callback secret are read from environment variables (`.env`, not in git). They are not written in code or committed configuration. | Done |
+| 8.6.3 | The PSP api key and callback secret are long random values. The client can regenerate them in the PSP client portal if they leak. | Done |
 
 ## Requirement 10 — Log and monitor all access
 
@@ -41,6 +43,7 @@ Requirement numbers must match the official PCI DSS v4.0.1 document. Check each 
 | 10.2.1 | Keycloak login and admin events are enabled in all realms. | Done |
 | 10.2.1.4 | Failed login attempts are recorded as Keycloak events. | Done |
 | 10.2.1.5 | Password and MFA changes are recorded as Keycloak events. | Done |
+| 10.2.2 | Every PSP callback is recorded in the parking audit log with the actor (`psp`), event type (status), time, affected order and merchant order id. Callbacks with an invalid signature are logged with their origin. | Done |
 | 10.2.2 | Merchant registration records which super admin created the merchant (in the PSP database and log), because Keycloak only sees the PSP service account. | Done |
 | 10.5.1 | Keycloak events are kept for 12 months. | Done |
 

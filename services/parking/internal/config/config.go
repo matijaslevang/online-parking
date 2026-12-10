@@ -12,6 +12,10 @@ type Config struct {
 	KeycloakJWKSURL   string
 	KeycloakAudience  string
 	NominatimURL      string
+	PspURL            string
+	PspMerchantID     string
+	PspAPIKey         string
+	PspCallbackSecret string
 }
 
 func Load() (Config, error) {
@@ -22,6 +26,10 @@ func Load() (Config, error) {
 		KeycloakJWKSURL:   os.Getenv("KEYCLOAK_JWKS_URL"),
 		KeycloakAudience:  os.Getenv("KEYCLOAK_AUDIENCE"),
 		NominatimURL:      getEnv("NOMINATIM_URL", "https://nominatim.openstreetmap.org"),
+		PspURL:            getEnv("PSP_URL", "http://psp:8080"),
+		PspMerchantID:     os.Getenv("PSP_MERCHANT_ID"),
+		PspAPIKey:         os.Getenv("PSP_API_KEY"),
+		PspCallbackSecret: os.Getenv("PSP_CALLBACK_SECRET"),
 	}
 
 	if cfg.DatabaseURL == "" {
