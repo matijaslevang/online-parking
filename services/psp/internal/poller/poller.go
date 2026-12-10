@@ -102,15 +102,23 @@ func (p Poller) checkAttempt(ctx context.Context, tx *gorm.DB, attempt models.Pa
 		log.Printf("poller: %v", err)
 		return
 	}
+	var client models.Client
+	if err := tx.First(&client, transaction.ClientID).Error; err != nil {
+		log.Printf("poller: load client %d: %v", transaction.ClientID, err)
+		return
+	}
 
 	amount := transaction.Amount.StringFixed(2)
 	deadlinePassed := time.Now().After(attempt.ExpiresAt)
 
 	result, err := paymentPlugin.CheckStatus(ctx, plugin.StatusRequest{
-		AttemptID:  attempt.ID,
-		ExternalID: attempt.ExternalID,
-		Amount:     amount,
-		Currency:   transaction.Currency,
+		AttemptID:      attempt.ID,
+		ExternalID:     attempt.ExternalID,
+		Amount:         amount,
+		Currency:       transaction.Currency,
+		BankMerchantID: client.BankMerchantID,
+		STAN:           attempt.STAN,
+		PSPTimestamp:   attempt.CreatedAt,
 	})
 	if err != nil {
 		log.Printf("poller: check attempt %s: %v", attempt.ID, err)
@@ -144,6 +152,9 @@ func (p Poller) checkAttempt(ctx context.Context, tx *gorm.DB, attempt models.Pa
 	case result.Status == plugin.AttemptFailed:
 		payment.FinishAttempt(tx, attempt.ID, plugin.AttemptFailed, result.ExternalReference, result.FailureReason)
 		payment.MoveTransaction(p.DB, transaction.ID, models.TransactionFailed, pollerSource)
+	case result.Status == plugin.AttemptExpired:
+		payment.FinishAttempt(tx, attempt.ID, plugin.AttemptExpired, "", result.FailureReason)
+		payment.MoveTransaction(p.DB, transaction.ID, models.TransactionExpired, pollerSource)
 	case deadlinePassed:
 		payment.FinishAttempt(tx, attempt.ID, plugin.AttemptExpired, "", "not paid before the deadline")
 		payment.MoveTransaction(p.DB, transaction.ID, models.TransactionExpired, pollerSource)

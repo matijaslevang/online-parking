@@ -10,7 +10,7 @@ import (
 	"psp/internal/plugin"
 )
 
-func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *keycloak.AdminClient, registry *plugin.Registry, publicURL string, encryptionKey []byte) http.Handler {
+func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *keycloak.AdminClient, registry *plugin.Registry, publicURL string, encryptionKey []byte, bankSecret string) http.Handler {
 	mux := http.NewServeMux()
 
 	healthHandler := HealthHandler{DB: db}
@@ -57,6 +57,9 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 	payReturnHandler := PayReturnHandler{DB: db, Registry: registry, PublicURL: publicURL}
 	mux.HandleFunc("GET /api/pay/attempts/{id}/return", payReturnHandler.Return)
 	mux.HandleFunc("GET /api/pay/attempts/{id}/cancel", payReturnHandler.Cancel)
+
+	bankNotificationHandler := BankNotificationHandler{DB: db, Secret: bankSecret}
+	mux.HandleFunc("POST /api/bank/notifications", bankNotificationHandler.Receive)
 
 	return mux
 }

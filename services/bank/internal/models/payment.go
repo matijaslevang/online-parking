@@ -16,6 +16,7 @@ const (
 
 // Payment is one payment requested by the PSP. PaymentID is the public id in the payment URL.
 // MerchantID + STAN + PSPTimestamp identify the PSP request, so a repeated request returns the same payment.
+// PSPNotifiedAt is set when the PSP accepted the final status (see pspnotify.Notifier).
 type Payment struct {
 	ID                  uint      `gorm:"primaryKey"`
 	PaymentID           string    `gorm:"size:20;not null;uniqueIndex"`
@@ -32,6 +33,7 @@ type Payment struct {
 	GlobalTransactionID string `gorm:"index"`
 	AcquirerTimestamp   *time.Time
 	FailureReason       string
+	PSPNotifiedAt       *time.Time `gorm:"index"`
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 

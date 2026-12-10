@@ -19,6 +19,7 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, pspSecret string,
 
 	paymentHandler := PaymentHandler{DB: db, PSPSecret: pspSecret, PublicURL: publicURL}
 	mux.HandleFunc("POST /api/payments", paymentHandler.Create)
+	mux.HandleFunc("POST /api/payments/status", paymentHandler.Status)
 
 	return mux
 }

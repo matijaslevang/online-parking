@@ -64,14 +64,18 @@ type InitResult struct {
 }
 
 // StatusRequest carries the expected amount and currency, so the plugin can check what was really charged.
+// BankMerchantID, STAN and PSPTimestamp are used only by bank plugins (see InitRequest).
 type StatusRequest struct {
-	AttemptID  string
-	ExternalID string
-	Amount     string
-	Currency   string
+	AttemptID      string
+	ExternalID     string
+	Amount         string
+	Currency       string
+	BankMerchantID string
+	STAN           string
+	PSPTimestamp   time.Time
 }
 
-// StatusResult.Status is AttemptSuccess, AttemptFailed or AttemptPending (not final yet).
+// StatusResult.Status is AttemptSuccess, AttemptFailed, AttemptExpired or AttemptPending (not final yet).
 // ReadyToFinalize means the customer approved the payment but it was not completed yet (see Finalizer).
 type StatusResult struct {
 	Status            string

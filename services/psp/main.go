@@ -64,7 +64,7 @@ func main() {
 
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
 	keycloakAdmin := keycloak.NewAdminClient(cfg.KeycloakURL, cfg.KeycloakRealm, cfg.KeycloakClientID, cfg.KeycloakClientSecret)
-	router := api.NewRouter(db, authenticator, keycloakAdmin, registry, cfg.PublicURL, cfg.CallbackEncryptionKey)
+	router := api.NewRouter(db, authenticator, keycloakAdmin, registry, cfg.PublicURL, cfg.CallbackEncryptionKey, cfg.BankSecret)
 
 	log.Printf("psp service listening on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {

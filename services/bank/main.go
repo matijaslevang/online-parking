@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 
@@ -8,6 +9,7 @@ import (
 	"bank/internal/auth"
 	"bank/internal/config"
 	"bank/internal/database"
+	"bank/internal/pspnotify"
 )
 
 func main() {
@@ -28,6 +30,9 @@ func main() {
 	if err := database.Seed(db); err != nil {
 		log.Fatalf("seed database: %v", err)
 	}
+
+	notifier := pspnotify.Notifier{DB: db, PSPURL: cfg.PSPURL, Secret: cfg.PSPSecret}
+	go notifier.Run(context.Background())
 
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
 	router := api.NewRouter(db, authenticator, cfg.PSPSecret, cfg.PublicURL)

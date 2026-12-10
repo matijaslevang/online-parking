@@ -13,6 +13,7 @@ type Config struct {
 	KeycloakAudience  string
 	PublicURL         string
 	PSPSecret         string
+	PSPURL            string
 }
 
 func Load() (Config, error) {
@@ -24,6 +25,7 @@ func Load() (Config, error) {
 		KeycloakAudience:  os.Getenv("KEYCLOAK_AUDIENCE"),
 		PublicURL:         getEnv("BANK_PUBLIC_URL", "https://bank.localhost"),
 		PSPSecret:         os.Getenv("PSP_HMAC_SECRET"),
+		PSPURL:            getEnv("PSP_URL", "http://psp:8080"),
 	}
 
 	if cfg.DatabaseURL == "" {
