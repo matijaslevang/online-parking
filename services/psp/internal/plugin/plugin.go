@@ -1,6 +1,9 @@
 package plugin
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 const (
 	AttemptInitiated = "INITIATED"
@@ -38,6 +41,8 @@ type Finalizer interface {
 	Finalize(ctx context.Context, request FinalizeRequest) (FinalizeResult, error)
 }
 
+// BankMerchantID, STAN and PSPTimestamp are used only by bank plugins (card and QR).
+// The bank identifies a PSP request by BankMerchantID + STAN + PSPTimestamp.
 type InitRequest struct {
 	AttemptID       string
 	TransactionID   string
@@ -46,6 +51,9 @@ type InitRequest struct {
 	Currency        string
 	ReturnURL       string
 	CancelURL       string
+	BankMerchantID  string
+	STAN            string
+	PSPTimestamp    time.Time
 }
 
 // InitResult.RedirectURL is where the customer is sent next (for example the PayPal approval page).
@@ -56,14 +64,18 @@ type InitResult struct {
 }
 
 // StatusRequest carries the expected amount and currency, so the plugin can check what was really charged.
+// BankMerchantID, STAN and PSPTimestamp are used only by bank plugins (see InitRequest).
 type StatusRequest struct {
-	AttemptID  string
-	ExternalID string
-	Amount     string
-	Currency   string
+	AttemptID      string
+	ExternalID     string
+	Amount         string
+	Currency       string
+	BankMerchantID string
+	STAN           string
+	PSPTimestamp   time.Time
 }
 
-// StatusResult.Status is AttemptSuccess, AttemptFailed or AttemptPending (not final yet).
+// StatusResult.Status is AttemptSuccess, AttemptFailed, AttemptExpired or AttemptPending (not final yet).
 // ReadyToFinalize means the customer approved the payment but it was not completed yet (see Finalizer).
 type StatusResult struct {
 	Status            string

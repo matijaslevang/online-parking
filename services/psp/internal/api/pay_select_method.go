@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -102,11 +103,19 @@ func (h SelectMethodHandler) SelectMethod(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	stan, err := nextSTAN(h.DB)
+	if err != nil {
+		log.Printf("generate stan for %s: %v", transaction.ID, err)
+		writeError(w, http.StatusInternalServerError, "could not start payment")
+		return
+	}
+
 	attempt := models.PaymentAttempt{
 		TransactionID:   transaction.ID,
 		AttemptNo:       int(attemptCount) + 1,
 		PaymentMethodID: method.ID,
 		Status:          plugin.AttemptInitiated,
+		STAN:            stan,
 		ExpiresAt:       transaction.ExpiresAt,
 	}
 	result := h.DB.Clauses(clause.OnConflict{DoNothing: true}).Create(&attempt)
@@ -127,6 +136,14 @@ func (h SelectMethodHandler) SelectMethod(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	var client models.Client
+	if err := h.DB.First(&client, transaction.ClientID).Error; err != nil {
+		h.markAttemptFailed(attempt.ID, "could not load client")
+		log.Printf("load client %d: %v", transaction.ClientID, err)
+		writeError(w, http.StatusInternalServerError, "could not start payment")
+		return
+	}
+
 	initResult, err := paymentPlugin.Init(r.Context(), plugin.InitRequest{
 		AttemptID:       attempt.ID,
 		TransactionID:   transaction.ID,
@@ -135,9 +152,17 @@ func (h SelectMethodHandler) SelectMethod(w http.ResponseWriter, r *http.Request
 		Currency:        transaction.Currency,
 		ReturnURL:       h.PublicURL + "/api/pay/attempts/" + attempt.ID + "/return",
 		CancelURL:       h.PublicURL + "/api/pay/attempts/" + attempt.ID + "/cancel",
+		BankMerchantID:  client.BankMerchantID,
+		STAN:            attempt.STAN,
+		PSPTimestamp:    attempt.CreatedAt,
 	})
 	if err != nil {
 		h.markAttemptFailed(attempt.ID, err.Error())
+		if errors.Is(err, plugin.ErrBankMerchantIDMissing) {
+			log.Printf("client %d has no bank merchant id, %s is not available", client.ID, method.Code)
+			writeError(w, http.StatusUnprocessableEntity, "this merchant is not set up for bank payments")
+			return
+		}
 		if errors.Is(err, plugin.ErrUnsupportedCurrency) {
 			writeError(w, http.StatusUnprocessableEntity, "this payment method does not support the currency "+transaction.Currency)
 			return
@@ -202,4 +227,13 @@ func respondWithRunningAttempt(w http.ResponseWriter, attempt models.PaymentAtte
 		return
 	}
 	writeJSON(w, http.StatusOK, selectMethodResponse{RedirectURL: attempt.RedirectURL})
+}
+
+// nextSTAN returns the next System Trace Audit Number as 6 digits (for example "000042").
+func nextSTAN(db *gorm.DB) (string, error) {
+	var value int64
+	if err := db.Raw("SELECT nextval('stan_sequence')").Scan(&value).Error; err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%06d", value), nil
 }

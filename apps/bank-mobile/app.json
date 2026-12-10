@@ -20,6 +20,17 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera to scan IPS QR codes."
+        }
+      ],
+      "expo-web-browser"
+    ],
+    "scheme": "bankmobile"
   }
 }

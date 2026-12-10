@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 
@@ -8,6 +9,8 @@ import (
 	"bank/internal/auth"
 	"bank/internal/config"
 	"bank/internal/database"
+	"bank/internal/exchange"
+	"bank/internal/pspnotify"
 )
 
 func main() {
@@ -21,8 +24,24 @@ func main() {
 		log.Fatalf("connect database: %v", err)
 	}
 
-	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
-	router := api.NewRouter(db, authenticator)
+	if err := database.Migrate(db); err != nil {
+		log.Fatalf("migrate database: %v", err)
+	}
+
+	if err := database.Seed(db); err != nil {
+		log.Fatalf("seed database: %v", err)
+	}
+
+	notifier := pspnotify.Notifier{DB: db, PSPURL: cfg.PSPURL, Secret: cfg.PSPSecret}
+	go notifier.Run(context.Background())
+
+	issuerURLs := []string{cfg.KeycloakIssuerURL}
+	if cfg.KeycloakMobileIssuerURL != "" {
+		issuerURLs = append(issuerURLs, cfg.KeycloakMobileIssuerURL)
+	}
+	authenticator := auth.NewAuthenticator(issuerURLs, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
+	rates := exchange.NewRates(cfg.ExchangeRateURL)
+	router := api.NewRouter(db, authenticator, cfg.PSPSecret, cfg.PublicURL, rates)
 
 	log.Printf("bank service listening on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {

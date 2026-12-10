@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -26,10 +27,11 @@ type portalResponse struct {
 }
 
 type updateSettingsRequest struct {
-	SuccessURL  string `json:"successUrl"`
-	FailedURL   string `json:"failedUrl"`
-	ErrorURL    string `json:"errorUrl"`
-	CallbackURL string `json:"callbackUrl"`
+	SuccessURL     string `json:"successUrl"`
+	FailedURL      string `json:"failedUrl"`
+	ErrorURL       string `json:"errorUrl"`
+	CallbackURL    string `json:"callbackUrl"`
+	BankMerchantID string `json:"bankMerchantId"`
 }
 
 type regenerateApiKeyResponse struct {
@@ -61,7 +63,10 @@ func (h ClientPortalHandler) Get(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// UpdateSettings saves the redirect and callback URLs. An empty value clears the URL.
+const maxBankMerchantIDLength = 50
+
+// UpdateSettings saves the redirect and callback URLs and the bank merchant id. An empty value clears the field.
+// The bank merchant id is the id the acquirer bank gave the client; card and QR payments need it.
 func (h ClientPortalHandler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	client, found := loggedInClient(h.DB, w, r)
 	if !found {
@@ -87,11 +92,18 @@ func (h ClientPortalHandler) UpdateSettings(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
+	bankMerchantID := strings.TrimSpace(request.BankMerchantID)
+	if len(bankMerchantID) > maxBankMerchantIDLength {
+		writeError(w, http.StatusBadRequest, "bank merchant id must be at most 50 characters")
+		return
+	}
+
 	err := h.DB.Model(&client).Updates(map[string]any{
-		"success_url":  request.SuccessURL,
-		"failed_url":   request.FailedURL,
-		"error_url":    request.ErrorURL,
-		"callback_url": request.CallbackURL,
+		"success_url":      request.SuccessURL,
+		"failed_url":       request.FailedURL,
+		"error_url":        request.ErrorURL,
+		"callback_url":     request.CallbackURL,
+		"bank_merchant_id": bankMerchantID,
 	}).Error
 	if err != nil {
 		log.Printf("update settings for client %d: %v", client.ID, err)
@@ -99,7 +111,7 @@ func (h ClientPortalHandler) UpdateSettings(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	log.Printf("client %d updated its URLs", client.ID)
+	log.Printf("client %d updated its settings", client.ID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -12,6 +12,7 @@ import (
 	"psp/internal/database"
 	"psp/internal/keycloak"
 	"psp/internal/plugin"
+	"psp/internal/plugin/bank"
 	"psp/internal/plugin/paypal"
 	"psp/internal/poller"
 )
@@ -44,6 +45,17 @@ func main() {
 		log.Printf("PAYPAL_CLIENT_ID or PAYPAL_CLIENT_SECRET is empty, PayPal method is disabled")
 	}
 
+	if cfg.BankSecret != "" {
+		if err := registry.Register(bank.New("CARD", cfg.BankURL, cfg.BankSecret)); err != nil {
+			log.Fatalf("register card plugin: %v", err)
+		}
+		if err := registry.Register(bank.New("QR", cfg.BankURL, cfg.BankSecret)); err != nil {
+			log.Fatalf("register QR plugin: %v", err)
+		}
+	} else {
+		log.Printf("BANK_HMAC_SECRET is empty, CARD and QR methods are disabled")
+	}
+
 	statusPoller := poller.Poller{DB: db, Registry: registry}
 	go statusPoller.Run(context.Background())
 
@@ -52,7 +64,7 @@ func main() {
 
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
 	keycloakAdmin := keycloak.NewAdminClient(cfg.KeycloakURL, cfg.KeycloakRealm, cfg.KeycloakClientID, cfg.KeycloakClientSecret)
-	router := api.NewRouter(db, authenticator, keycloakAdmin, registry, cfg.PublicURL, cfg.CallbackEncryptionKey)
+	router := api.NewRouter(db, authenticator, keycloakAdmin, registry, cfg.PublicURL, cfg.CallbackEncryptionKey, cfg.BankSecret)
 
 	log.Printf("psp service listening on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {

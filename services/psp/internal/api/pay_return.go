@@ -14,6 +14,8 @@ import (
 	"psp/internal/plugin"
 )
 
+const customerReturnSource = "customer-return"
+
 // PayReturnHandler receives the customer when the payment provider sends them back to the PSP.
 // The endpoints are public, the attempt id in the URL is the secret.
 type PayReturnHandler struct {
@@ -22,7 +24,8 @@ type PayReturnHandler struct {
 	PublicURL string
 }
 
-// Return completes the payment after the customer approved it at the provider.
+// Return completes the payment after the customer approved it at the provider (PayPal capture),
+// or reads the final status from the provider for methods without a completion step (bank card and QR).
 // If the result is unknown (provider unreachable), the attempt stays PENDING for the status poller.
 func (h PayReturnHandler) Return(w http.ResponseWriter, r *http.Request) {
 	attempt, transaction, found := h.loadAttempt(w, r)
@@ -34,6 +37,26 @@ func (h PayReturnHandler) Return(w http.ResponseWriter, r *http.Request) {
 		h.redirectCustomer(w, r, transaction.ID)
 		return
 	}
+
+	var method models.PaymentMethod
+	if err := h.DB.First(&method, attempt.PaymentMethodID).Error; err != nil {
+		log.Printf("load payment method %d: %v", attempt.PaymentMethodID, err)
+		writeError(w, http.StatusInternalServerError, "could not complete payment")
+		return
+	}
+	paymentPlugin, err := h.Registry.Get(method.Code)
+	if err != nil {
+		log.Printf("no plugin for method %s of attempt %s", method.Code, attempt.ID)
+		writeError(w, http.StatusInternalServerError, "could not complete payment")
+		return
+	}
+
+	finalizer, canFinalize := paymentPlugin.(plugin.Finalizer)
+	if !canFinalize {
+		h.applyProviderStatus(w, r, paymentPlugin, attempt, transaction)
+		return
+	}
+
 	if r.URL.Query().Get("token") != attempt.ExternalID {
 		writeError(w, http.StatusBadRequest, "invalid payment token")
 		return
@@ -44,20 +67,6 @@ func (h PayReturnHandler) Return(w http.ResponseWriter, r *http.Request) {
 		payment.FinishAttempt(h.DB, attempt.ID, plugin.AttemptExpired, "", "deadline passed before the payment was completed")
 		payment.MoveTransaction(h.DB, transaction.ID, models.TransactionExpired, "paypal-return")
 		h.redirectCustomer(w, r, transaction.ID)
-		return
-	}
-
-	var method models.PaymentMethod
-	if err := h.DB.First(&method, attempt.PaymentMethodID).Error; err != nil {
-		log.Printf("load payment method %d: %v", attempt.PaymentMethodID, err)
-		writeError(w, http.StatusInternalServerError, "could not complete payment")
-		return
-	}
-	paymentPlugin, err := h.Registry.Get(method.Code)
-	finalizer, canFinalize := paymentPlugin.(plugin.Finalizer)
-	if err != nil || !canFinalize {
-		log.Printf("method %s cannot finalize attempt %s", method.Code, attempt.ID)
-		writeError(w, http.StatusInternalServerError, "could not complete payment")
 		return
 	}
 
@@ -83,6 +92,48 @@ func (h PayReturnHandler) Return(w http.ResponseWriter, r *http.Request) {
 		payment.MoveTransaction(h.DB, transaction.ID, models.TransactionFailed, "paypal-return")
 	default:
 		log.Printf("attempt %s is not final yet, keeping it pending", attempt.ID)
+	}
+	h.redirectCustomer(w, r, transaction.ID)
+}
+
+// applyProviderStatus is used for methods where the provider completes the payment itself (bank card and QR).
+// The customer's return proves nothing, so the PSP asks the provider for the status. If the status is not final
+// yet (or the provider is unreachable), the attempt stays PENDING for the bank notification or the status poller.
+func (h PayReturnHandler) applyProviderStatus(w http.ResponseWriter, r *http.Request, paymentPlugin plugin.PaymentPlugin, attempt models.PaymentAttempt, transaction models.PspTransaction) {
+	var client models.Client
+	if err := h.DB.First(&client, transaction.ClientID).Error; err != nil {
+		log.Printf("load client %d: %v", transaction.ClientID, err)
+		writeError(w, http.StatusInternalServerError, "could not complete payment")
+		return
+	}
+
+	result, err := paymentPlugin.CheckStatus(r.Context(), plugin.StatusRequest{
+		AttemptID:      attempt.ID,
+		ExternalID:     attempt.ExternalID,
+		Amount:         transaction.Amount.StringFixed(2),
+		Currency:       transaction.Currency,
+		BankMerchantID: client.BankMerchantID,
+		STAN:           attempt.STAN,
+		PSPTimestamp:   attempt.CreatedAt,
+	})
+	if err != nil {
+		log.Printf("check status of attempt %s on return: %v", attempt.ID, err)
+		h.redirectCustomer(w, r, transaction.ID)
+		return
+	}
+
+	switch result.Status {
+	case plugin.AttemptSuccess:
+		payment.FinishAttempt(h.DB, attempt.ID, plugin.AttemptSuccess, result.ExternalReference, "")
+		payment.MoveTransaction(h.DB, transaction.ID, models.TransactionSuccess, customerReturnSource)
+	case plugin.AttemptFailed:
+		payment.FinishAttempt(h.DB, attempt.ID, plugin.AttemptFailed, result.ExternalReference, result.FailureReason)
+		payment.MoveTransaction(h.DB, transaction.ID, models.TransactionFailed, customerReturnSource)
+	case plugin.AttemptExpired:
+		payment.FinishAttempt(h.DB, attempt.ID, plugin.AttemptExpired, "", result.FailureReason)
+		payment.MoveTransaction(h.DB, transaction.ID, models.TransactionExpired, customerReturnSource)
+	default:
+		log.Printf("attempt %s is not final yet on return, keeping it pending", attempt.ID)
 	}
 	h.redirectCustomer(w, r, transaction.ID)
 }

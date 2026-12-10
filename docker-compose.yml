@@ -44,12 +44,16 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: ${POSTGRES_USER}
       KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
-      KC_HOSTNAME: https://auth.localhost
+      # No fixed hostname: Keycloak builds its URLs from the request, so the browser gets https://auth.localhost
+      # (through Traefik) and the phone gets http://<computer LAN IP>:8180. Development only.
       KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
       # Used as placeholders in infra/keycloak/realms/*.json during realm import.
       KEYCLOAK_DEV_USER_PASSWORD: ${KEYCLOAK_DEV_USER_PASSWORD:?set in .env}
       PSP_KEYCLOAK_CLIENT_SECRET: ${PSP_KEYCLOAK_CLIENT_SECRET:?set in .env}
+    # Reachable from the phone for the bank mobile app login.
+    ports:
+      - "8180:8080"
     volumes:
       - ./infra/keycloak/realms:/opt/keycloak/data/import:ro
     depends_on:
@@ -109,6 +113,9 @@ services:
       PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
       PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
       CALLBACK_ENCRYPTION_KEY: ${CALLBACK_ENCRYPTION_KEY:?set in .env}
+      BANK_URL: http://bank:8080
+      # Shared with the bank. The PSP signs every bank request with it.
+      BANK_HMAC_SECRET: ${BANK_PSP_HMAC_SECRET:?set in .env}
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/psp?sslmode=disable
       KEYCLOAK_ISSUER_URL: https://auth.localhost/realms/psp
       # auth.localhost is not reachable inside containers, so signing keys are fetched from Keycloak directly.
@@ -153,6 +160,15 @@ services:
       # auth.localhost is not reachable inside containers, so signing keys are fetched from Keycloak directly.
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/bank/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: bank-api
+      # Issuer of tokens the mobile app gets through http://<computer LAN IP>:8180.
+      KEYCLOAK_MOBILE_ISSUER_URL: ${BANK_MOBILE_KEYCLOAK_ISSUER_URL:-}
+      BANK_PUBLIC_URL: https://bank.localhost
+      PSP_URL: http://psp:8080
+      # Shared with the PSP, which signs every request to the bank with it.
+      PSP_HMAC_SECRET: ${BANK_PSP_HMAC_SECRET:?set in .env}
+    # Reachable from the phone for the bank mobile app.
+    ports:
+      - "8083:8080"
     depends_on:
       postgres:
         condition: service_healthy
