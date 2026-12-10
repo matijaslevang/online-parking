@@ -30,7 +30,7 @@ func main() {
 	}
 
 	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
-	router := api.NewRouter(db, authenticator)
+	router := api.NewRouter(db, authenticator, cfg.PSPSecret, cfg.PublicURL)
 
 	log.Printf("bank service listening on :%s", cfg.Port)
 	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {

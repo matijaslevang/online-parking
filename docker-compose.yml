@@ -153,6 +153,9 @@ services:
       # auth.localhost is not reachable inside containers, so signing keys are fetched from Keycloak directly.
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/bank/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: bank-api
+      BANK_PUBLIC_URL: https://bank.localhost
+      # Shared with the PSP, which signs every request to the bank with it.
+      PSP_HMAC_SECRET: ${BANK_PSP_HMAC_SECRET:?set in .env}
     depends_on:
       postgres:
         condition: service_healthy
