@@ -9,25 +9,28 @@ type Config struct {
 	Port              string
 	DatabaseURL       string
 	KeycloakIssuerURL string
-	KeycloakJWKSURL   string
-	KeycloakAudience  string
-	PublicURL         string
-	PSPSecret         string
-	PSPURL            string
-	ExchangeRateURL   string
+	// Optional. Keycloak address used by the mobile app on the local network.
+	KeycloakMobileIssuerURL string
+	KeycloakJWKSURL         string
+	KeycloakAudience        string
+	PublicURL               string
+	PSPSecret               string
+	PSPURL                  string
+	ExchangeRateURL         string
 }
 
 func Load() (Config, error) {
 	cfg := Config{
-		Port:              getEnv("PORT", "8080"),
-		DatabaseURL:       os.Getenv("DATABASE_URL"),
-		KeycloakIssuerURL: os.Getenv("KEYCLOAK_ISSUER_URL"),
-		KeycloakJWKSURL:   os.Getenv("KEYCLOAK_JWKS_URL"),
-		KeycloakAudience:  os.Getenv("KEYCLOAK_AUDIENCE"),
-		PublicURL:         getEnv("BANK_PUBLIC_URL", "https://bank.localhost"),
-		PSPSecret:         os.Getenv("PSP_HMAC_SECRET"),
-		PSPURL:            getEnv("PSP_URL", "http://psp:8080"),
-		ExchangeRateURL:   getEnv("EXCHANGE_RATE_URL", "https://kurs.resenje.org"),
+		Port:                    getEnv("PORT", "8080"),
+		DatabaseURL:             os.Getenv("DATABASE_URL"),
+		KeycloakIssuerURL:       os.Getenv("KEYCLOAK_ISSUER_URL"),
+		KeycloakMobileIssuerURL: os.Getenv("KEYCLOAK_MOBILE_ISSUER_URL"),
+		KeycloakJWKSURL:         os.Getenv("KEYCLOAK_JWKS_URL"),
+		KeycloakAudience:        os.Getenv("KEYCLOAK_AUDIENCE"),
+		PublicURL:               getEnv("BANK_PUBLIC_URL", "https://bank.localhost"),
+		PSPSecret:               os.Getenv("PSP_HMAC_SECRET"),
+		PSPURL:                  getEnv("PSP_URL", "http://psp:8080"),
+		ExchangeRateURL:         getEnv("EXCHANGE_RATE_URL", "https://kurs.resenje.org"),
 	}
 
 	if cfg.DatabaseURL == "" {

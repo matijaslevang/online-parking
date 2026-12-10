@@ -35,7 +35,11 @@ func main() {
 	notifier := pspnotify.Notifier{DB: db, PSPURL: cfg.PSPURL, Secret: cfg.PSPSecret}
 	go notifier.Run(context.Background())
 
-	authenticator := auth.NewAuthenticator(cfg.KeycloakIssuerURL, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
+	issuerURLs := []string{cfg.KeycloakIssuerURL}
+	if cfg.KeycloakMobileIssuerURL != "" {
+		issuerURLs = append(issuerURLs, cfg.KeycloakMobileIssuerURL)
+	}
+	authenticator := auth.NewAuthenticator(issuerURLs, cfg.KeycloakJWKSURL, cfg.KeycloakAudience)
 	rates := exchange.NewRates(cfg.ExchangeRateURL)
 	router := api.NewRouter(db, authenticator, cfg.PSPSecret, cfg.PublicURL, rates)
 

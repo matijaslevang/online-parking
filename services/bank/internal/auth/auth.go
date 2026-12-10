@@ -30,15 +30,18 @@ type tokenClaims struct {
 type contextKey struct{}
 
 type Authenticator struct {
-	verifier *oidc.IDTokenVerifier
+	verifier   *oidc.IDTokenVerifier
+	issuerURLs []string
 }
 
-// The verifier checks the signature (keys downloaded from jwksURL), issuer, audience and expiry.
+// The verifier checks the signature (keys downloaded from jwksURL), audience and expiry.
 // Despite its name, IDTokenVerifier works for any Keycloak JWT, including access tokens.
-func NewAuthenticator(issuerURL string, jwksURL string, audience string) *Authenticator {
+// Keycloak writes the address the user logged in through into the issuer, so the issuer is checked
+// against a list: the web address and the network address the phone uses.
+func NewAuthenticator(issuerURLs []string, jwksURL string, audience string) *Authenticator {
 	keySet := oidc.NewRemoteKeySet(context.Background(), jwksURL)
-	verifier := oidc.NewVerifier(issuerURL, keySet, &oidc.Config{ClientID: audience})
-	return &Authenticator{verifier: verifier}
+	verifier := oidc.NewVerifier("", keySet, &oidc.Config{ClientID: audience, SkipIssuerCheck: true})
+	return &Authenticator{verifier: verifier, issuerURLs: issuerURLs}
 }
 
 func (a *Authenticator) RequireUser(next http.Handler) http.Handler {
@@ -50,7 +53,7 @@ func (a *Authenticator) RequireUser(next http.Handler) http.Handler {
 		}
 
 		token, err := a.verifier.Verify(r.Context(), rawToken)
-		if err != nil {
+		if err != nil || !slices.Contains(a.issuerURLs, token.Issuer) {
 			writeError(w, http.StatusUnauthorized, "invalid token")
 			return
 		}
