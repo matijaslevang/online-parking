@@ -1,0 +1,72 @@
+/* Matches the colors and logo of the bank mobile app (apps/bank-mobile/src/theme.ts). */
+:root {
+    --bank-accent: #d7182a;
+    --bank-accent-pressed: #a8101f;
+    --bank-background: #f4f5f7;
+    --keycloak-card-top-color: var(--bank-accent);
+    --pf-v5-global--primary-color--100: var(--bank-accent);
+    --pf-v5-global--primary-color--200: var(--bank-accent-pressed);
+    --pf-v5-global--link--Color: var(--bank-accent);
+    --pf-v5-global--link--Color--hover: var(--bank-accent-pressed);
+    --pf-v5-c-button--m-primary--BackgroundColor: var(--bank-accent);
+    --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--bank-accent-pressed);
+    --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--bank-accent-pressed);
+    --pf-v5-c-button--m-primary--active--BackgroundColor: var(--bank-accent-pressed);
+    --pf-v5-global--active-color--100: var(--bank-accent);
+}
+
+.pf-v5-c-login__container {
+    grid-template-columns: minmax(0, 34rem);
+    padding-inline: 16px;
+}
+
+.login-pf body {
+    background: linear-gradient(var(--bank-accent) 0, var(--bank-accent) 260px, var(--bank-background) 260px);
+}
+
+.pf-v5-c-login__main {
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.pf-v5-c-form-control {
+    --pf-v5-c-form-control--hover--after--BorderBottomColor: var(--bank-accent);
+    --pf-v5-c-form-control--focus--after--BorderBottomColor: var(--bank-accent);
+}
+
+.pf-v5-c-form-control > input:focus {
+    outline-color: var(--bank-accent);
+}
+
+.pf-v5-c-button.pf-m-primary {
+    border-radius: 12px;
+    padding-block: 12px;
+    font-weight: 600;
+}
+
+#kc-header-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: #fff;
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: none;
+}
+
+#kc-header-wrapper::before {
+    content: "B";
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 15px;
+    background: #fff;
+    color: var(--bank-accent);
+    font-size: 32px;
+    font-weight: 800;
+}

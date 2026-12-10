@@ -1,9 +1,23 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { payQRCode, SessionExpiredError } from '../api/qr';
 import { useAuth } from '../auth/AuthContext';
+import { colors } from '../theme';
 
 type PaymentParams = {
   qrCode?: string;
@@ -65,116 +79,239 @@ export default function PaymentScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {fromQRCode && <Text style={styles.notice}>Filled from the scanned IPS QR code.</Text>}
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {fromQRCode && (
+          <View style={styles.notice}>
+            <Ionicons name="checkmark-circle" size={20} color={colors.success} />
+            <Text style={styles.noticeText}>Filled from the scanned IPS QR code and cannot be changed.</Text>
+          </View>
+        )}
 
-      <Field label="Recipient" value={recipientName} onChange={setRecipientName} editable={!fromQRCode} />
-      <Field
-        label="Recipient account"
-        value={recipientAccount}
-        onChange={setRecipientAccount}
-        editable={!fromQRCode}
-        keyboardType="number-pad"
-      />
-      <Field
-        label="Amount (RSD)"
-        value={amountRsd}
-        onChange={setAmountRsd}
-        editable={!fromQRCode}
-        keyboardType="decimal-pad"
-      />
-      <Field
-        label="Payment code"
-        value={paymentCode}
-        onChange={setPaymentCode}
-        editable={!fromQRCode}
-        keyboardType="number-pad"
-      />
-      <Field label="Purpose" value={purpose} onChange={setPurpose} editable={!fromQRCode} />
-      <Field label="Reference number" value={reference} onChange={setReference} editable={!fromQRCode} />
+        <Text style={styles.sectionTitle}>Recipient</Text>
+        <View style={styles.section}>
+          <Field
+            label="Name"
+            placeholder="Recipient name"
+            value={recipientName}
+            onChange={setRecipientName}
+            editable={!fromQRCode}
+            required
+          />
+          <Field
+            label="Account number"
+            placeholder="18 digits"
+            value={recipientAccount}
+            onChange={setRecipientAccount}
+            editable={!fromQRCode}
+            keyboardType="number-pad"
+            required
+          />
+        </View>
 
-      <Pressable
-        style={({ pressed }) => [
-          styles.button,
-          pressed && styles.buttonPressed,
-          (!requiredFilled || paying) && styles.buttonDisabled,
-        ]}
-        onPress={handlePay}
-        disabled={!requiredFilled || paying}
-      >
-        {paying ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Pay</Text>}
-      </Pressable>
-    </ScrollView>
+        <Text style={styles.sectionTitle}>Payment details</Text>
+        <View style={styles.section}>
+          <Field
+            label="Amount"
+            placeholder="0,00"
+            value={amountRsd}
+            onChange={setAmountRsd}
+            editable={!fromQRCode}
+            keyboardType="decimal-pad"
+            suffix="RSD"
+            required
+          />
+          <Field
+            label="Payment code"
+            placeholder="e.g. 289"
+            value={paymentCode}
+            onChange={setPaymentCode}
+            editable={!fromQRCode}
+            keyboardType="number-pad"
+            required
+          />
+          <Field
+            label="Purpose"
+            placeholder="Purpose of payment"
+            value={purpose}
+            onChange={setPurpose}
+            editable={!fromQRCode}
+          />
+          <Field
+            label="Reference number"
+            placeholder="Optional"
+            value={reference}
+            onChange={setReference}
+            editable={!fromQRCode}
+          />
+        </View>
+      </ScrollView>
+
+      <SafeAreaView edges={['bottom']} style={styles.footer}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.button,
+            pressed && styles.buttonPressed,
+            (!requiredFilled || paying) && styles.buttonDisabled,
+          ]}
+          onPress={handlePay}
+          disabled={!requiredFilled || paying}
+        >
+          {paying ? (
+            <ActivityIndicator color={colors.surface} />
+          ) : (
+            <Text style={styles.buttonText}>{amountRsd ? `Pay ${amountRsd} RSD` : 'Pay'}</Text>
+          )}
+        </Pressable>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
 type FieldProps = {
   label: string;
+  placeholder: string;
   value: string;
   onChange: (value: string) => void;
   editable: boolean;
+  required?: boolean;
+  suffix?: string;
   keyboardType?: 'default' | 'number-pad' | 'decimal-pad';
 };
 
-function Field({ label, value, onChange, editable, keyboardType = 'default' }: FieldProps) {
+function Field({
+  label,
+  placeholder,
+  value,
+  onChange,
+  editable,
+  required = false,
+  suffix,
+  keyboardType = 'default',
+}: FieldProps) {
+  const [focused, setFocused] = useState(false);
+
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={[styles.input, !editable && styles.inputReadOnly]}
-        value={value}
-        onChangeText={onChange}
-        editable={editable}
-        keyboardType={keyboardType}
-      />
+      <Text style={styles.label}>
+        {label}
+        {required && <Text style={styles.required}> *</Text>}
+      </Text>
+      <View style={[styles.input, focused && styles.inputFocused, !editable && styles.inputReadOnly]}>
+        <TextInput
+          style={styles.inputText}
+          value={value}
+          onChangeText={onChange}
+          placeholder={placeholder}
+          placeholderTextColor={colors.disabled}
+          editable={editable}
+          keyboardType={keyboardType}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+        />
+        {suffix && <Text style={styles.suffix}>{suffix}</Text>}
+        {!editable && <Ionicons name="lock-closed" size={16} color={colors.textMuted} />}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
   },
   content: {
     padding: 24,
-    gap: 16,
   },
   notice: {
-    color: '#15803d',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.successLight,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 8,
+  },
+  noticeText: {
+    flex: 1,
+    color: colors.success,
+  },
+  sectionTitle: {
+    marginTop: 16,
+    marginBottom: 12,
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  section: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 16,
+    gap: 16,
   },
   field: {
     gap: 6,
   },
   label: {
-    color: '#475569',
+    fontSize: 14,
+    fontWeight: '500',
+    color: colors.text,
+  },
+  required: {
+    color: colors.accent,
   },
   input: {
-    backgroundColor: '#fff',
-    borderColor: '#cbd5e1',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    color: '#1e293b',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    backgroundColor: colors.surface,
+  },
+  inputFocused: {
+    borderColor: colors.accent,
   },
   inputReadOnly: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.background,
+  },
+  inputText: {
+    flex: 1,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: colors.text,
+  },
+  suffix: {
+    color: colors.textMuted,
+    fontWeight: '600',
+  },
+  footer: {
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 12,
+    backgroundColor: colors.surface,
+    borderTopColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   button: {
-    marginTop: 8,
-    backgroundColor: '#1e293b',
-    borderRadius: 8,
-    padding: 16,
+    backgroundColor: colors.accent,
+    borderRadius: 12,
+    paddingVertical: 16,
     alignItems: 'center',
   },
   buttonPressed: {
-    backgroundColor: '#334155',
+    backgroundColor: colors.accentPressed,
   },
   buttonDisabled: {
-    backgroundColor: '#94a3b8',
+    backgroundColor: colors.disabled,
   },
   buttonText: {
-    color: '#fff',
+    color: colors.surface,
+    fontSize: 16,
     fontWeight: '600',
   },
 });

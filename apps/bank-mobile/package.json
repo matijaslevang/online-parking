@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
     "expo": "~58.0.26",
     "expo-auth-session": "~58.0.20",
     "expo-camera": "~58.0.14",
@@ -10,6 +11,7 @@
     "expo-crypto": "~58.0.9",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.35",
+    "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
