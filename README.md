@@ -84,6 +84,31 @@ After a web app's dependencies change (`package.json`), rebuild it and replace i
 docker compose up --build -V parking-web
 ```
 
+## Connect parking to the PSP
+
+Payments need the parking system registered as a PSP client. Do this once per computer, because every local PSP generates its own credentials.
+
+1. Log in to https://psp.localhost as super admin and register a client for the parking system. Copy the merchant id and the api key (shown only once).
+2. Log in as that client and open the client portal. Set:
+
+   | Setting | Value |
+   | --- | --- |
+   | Success URL | `https://parking.localhost/payment/success` |
+   | Failed URL | `https://parking.localhost/payment/failed` |
+   | Error URL | `https://parking.localhost/payment/error` |
+   | Callback URL | `http://parking:8080/api/psp/callback` (Docker network address, the PSP calls parking directly) |
+
+3. Copy the callback secret from the client portal.
+4. Add the values to `.env` and restart parking with `docker compose up -d parking`:
+
+   ```env
+   PARKING_PSP_MERCHANT_ID=<merchant id>
+   PARKING_PSP_API_KEY=<api key>
+   PARKING_PSP_CALLBACK_SECRET=<callback secret>
+   ```
+
+Without these values parking starts, but starting a payment returns an error and callbacks are rejected.
+
 ## Run a single service or app
 
 Start only the database (and Keycloak if needed):

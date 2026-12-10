@@ -17,7 +17,8 @@ export function RequireAuth({ children, roles }: RequireAuthProps) {
   useEffect(() => {
     if (shouldRedirectToLogin && !hasTriedLogin.current) {
       hasTriedLogin.current = true
-      auth.signinRedirect()
+      // Keycloak returns to the app root, so the current path is kept to come back to it (for example /payment/success).
+      auth.signinRedirect({ state: window.location.pathname })
     }
   }, [shouldRedirectToLogin, auth])
 

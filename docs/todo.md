@@ -10,7 +10,7 @@ Postponed work, to be done later.
   - Keep `automaticSilentRenew: false`. Background renewal would keep the session alive while the user is idle and break the 15-minute idle timeout (PCI DSS 8.2.8). Renewing only on API calls means only real activity keeps the session alive.
 
 
-An unpaid extension blocks extensions for good. If the user abandons an extension payment, the order stays AWAITING_PAYMENT. CreateExtension then refuses every later extension for that session, and nothing ever expires or cancels the pending order.
+An order without a PSP transaction never expires. If the order is created but `POST /api/orders/{id}/payment` never succeeds (PSP down, user closes the window), the order stays AWAITING_PAYMENT. For an extension, CreateExtension then refuses every later extension for that session. Orders with a PSP transaction are fine: the PSP expires them and its `EXPIRED` callback marks the order FAILED.
 
 merchantOrderId is always empty in order responses. toOrderResponse never fills it, because the value is stored on the payment attempt.
 

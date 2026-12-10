@@ -6,9 +6,10 @@ import (
 	"gorm.io/gorm"
 
 	"parking/internal/auth"
+	"parking/internal/psp"
 )
 
-func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, geocoder SegmentGeocoder) http.Handler {
+func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, geocoder SegmentGeocoder, pspClient *psp.Client, pspCallbackSecret string) http.Handler {
 	mux := http.NewServeMux()
 
 	healthHandler := HealthHandler{DB: db}
@@ -40,6 +41,13 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, geocoder SegmentG
 	orderHandler := OrderHandler{DB: db}
 	createOrderHandler := auth.RequireAnyRole(http.HandlerFunc(orderHandler.Create), "user")
 	mux.Handle("POST /api/orders", authenticator.RequireUser(createOrderHandler))
+
+	paymentHandler := PaymentHandler{DB: db, PSP: pspClient}
+	startPaymentHandler := auth.RequireAnyRole(http.HandlerFunc(paymentHandler.Start), "user")
+	mux.Handle("POST /api/orders/{id}/payment", authenticator.RequireUser(startPaymentHandler))
+
+	pspCallbackHandler := PspCallbackHandler{DB: db, CallbackSecret: pspCallbackSecret}
+	mux.HandleFunc("POST /api/psp/callback", pspCallbackHandler.Receive)
 
 	sessionHandler := SessionHandler{DB: db}
 	listActiveSessionsHandler := auth.RequireAnyRole(http.HandlerFunc(sessionHandler.ListActive), "user")
