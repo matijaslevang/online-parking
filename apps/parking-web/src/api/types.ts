@@ -77,26 +77,16 @@ export type ActiveSession = {
   maxDurationMinutes: number
 }
 
-export type PaymentOutcome = {
-  merchantOrderId: string
-  amountMinor: number
-  currency: string
-  status: string
-  createdAt: string
-}
-
 export type HistoryEntry = {
   id: number
-  parkingLocationName: string
   streetRange: string
+  zoneType: ZoneType
   timeZone: string
   licencePlate: string
   vehicleLabel: string
   startsAt: string
   expiresAt: string
   status: string
-  extensionCount: number
-  payments: PaymentOutcome[]
 }
 
 export type ParkingOrder = {

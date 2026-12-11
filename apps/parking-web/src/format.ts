@@ -61,3 +61,15 @@ export function formatInstant(iso: string, timeZone: string): string {
     }).format(value)
   }
 }
+
+// Shows the date once when the period starts and ends on the same day, for example "11. 12. 2026. 10:00–12:00".
+export function formatPeriod(startIso: string, endIso: string, timeZone: string): string {
+  const options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
+  let formatter: Intl.DateTimeFormat
+  try {
+    formatter = new Intl.DateTimeFormat('sr-RS', { ...options, timeZone })
+  } catch {
+    formatter = new Intl.DateTimeFormat('sr-RS', { ...options, timeZone: 'UTC' })
+  }
+  return formatter.formatRange(new Date(startIso), new Date(endIso))
+}
