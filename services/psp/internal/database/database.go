@@ -12,7 +12,13 @@ func Connect(databaseURL string) (*gorm.DB, error) {
 }
 
 func Migrate(db *gorm.DB) error {
-	err := db.AutoMigrate(
+	// Refunds were unique per transaction before. AutoMigrate then creates the plain index under the same name.
+	err := db.Exec(`DROP INDEX IF EXISTS idx_refund_records_transaction_id`).Error
+	if err != nil {
+		return err
+	}
+
+	err = db.AutoMigrate(
 		&models.Client{},
 		&models.ApiKey{},
 		&models.PaymentMethod{},

@@ -22,6 +22,7 @@ type Processor struct {
 
 // Process does nothing if the refund is not pending. When the provider confirms the refund, the refund record
 // and the transaction (REFUND_PENDING -> REFUNDED, with the callback) are saved in one database transaction.
+// A refund of an unbooked payment does not change the transaction.
 // A returned error means the provider result is unknown, so the refund stays pending and is repeated later.
 func (p Processor) Process(ctx context.Context, refundID string) error {
 	var record models.RefundRecord
@@ -75,7 +76,7 @@ func (p Processor) saveResult(record models.RefundRecord, result plugin.RefundRe
 			if update.Error != nil {
 				return update.Error
 			}
-			if update.RowsAffected == 0 {
+			if update.RowsAffected == 0 || record.Unbooked {
 				return nil
 			}
 			return transition.Apply(tx, record.TransactionID, models.TransactionRefunded, refundSource)

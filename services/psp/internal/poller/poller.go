@@ -151,8 +151,11 @@ func (p Poller) checkAttempt(ctx context.Context, tx *gorm.DB, attempt models.Pa
 
 	switch {
 	case result.Status == plugin.AttemptSuccess:
-		payment.FinishAttempt(tx, attempt.ID, plugin.AttemptSuccess, result.ExternalReference, "")
-		payment.MoveTransaction(p.DB, transaction.ID, models.TransactionSuccess, pollerSource)
+		booked := payment.FinishAttempt(tx, attempt.ID, plugin.AttemptSuccess, result.ExternalReference, "") &&
+			payment.MoveTransaction(p.DB, transaction.ID, models.TransactionSuccess, pollerSource)
+		if !booked {
+			payment.RefundIfUnbooked(tx, attempt.ID, result.ExternalReference, paymentPlugin.RefundType())
+		}
 	case result.Status == plugin.AttemptFailed:
 		payment.FinishAttempt(tx, attempt.ID, plugin.AttemptFailed, result.ExternalReference, result.FailureReason)
 		payment.MoveTransaction(p.DB, transaction.ID, models.TransactionFailed, pollerSource)

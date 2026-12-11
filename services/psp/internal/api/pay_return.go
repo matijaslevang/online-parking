@@ -84,8 +84,11 @@ func (h PayReturnHandler) Return(w http.ResponseWriter, r *http.Request) {
 
 	switch result.Status {
 	case plugin.AttemptSuccess:
-		payment.FinishAttempt(h.DB, attempt.ID, plugin.AttemptSuccess, result.ExternalReference, "")
-		payment.MoveTransaction(h.DB, transaction.ID, models.TransactionSuccess, "paypal-return")
+		booked := payment.FinishAttempt(h.DB, attempt.ID, plugin.AttemptSuccess, result.ExternalReference, "") &&
+			payment.MoveTransaction(h.DB, transaction.ID, models.TransactionSuccess, "paypal-return")
+		if !booked {
+			payment.RefundIfUnbooked(h.DB, attempt.ID, result.ExternalReference, paymentPlugin.RefundType())
+		}
 	case plugin.AttemptFailed:
 		log.Printf("attempt %s failed: %s", attempt.ID, result.FailureReason)
 		payment.FinishAttempt(h.DB, attempt.ID, plugin.AttemptFailed, result.ExternalReference, result.FailureReason)
