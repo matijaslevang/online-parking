@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Logo } from '../components/Logo'
 
 type PayMethod = {
   code: string
@@ -60,34 +61,46 @@ export function PayPage() {
   const isPayable = data?.status === 'CREATED' || data?.status === 'PENDING'
 
   return (
-    <main className="flex min-h-screen flex-col items-center gap-6 bg-slate-50 p-8 text-slate-800">
-      <h1 className="text-2xl font-semibold">Payment</h1>
-      {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}
-      {data && (
-        <section className="w-full max-w-md space-y-4 rounded border border-slate-200 bg-white p-4">
-          <div>
-            <p className="text-sm text-slate-500">{data.merchantName}</p>
-            <p className="text-2xl font-semibold">
-              {data.amount} {data.currency}
+    <main className="flex min-h-screen flex-col items-center bg-slate-50 px-4 py-12 text-slate-800">
+      <Logo />
+      <section className="card mt-8 w-full max-w-md overflow-hidden">
+        {data && (
+          <div className="border-b border-slate-200 bg-indigo-50/60 px-6 py-6 text-center">
+            <p className="text-sm text-slate-500">Pay to {data.merchantName}</p>
+            <p className="mt-1 text-3xl font-semibold text-slate-900">
+              {data.amount} <span className="text-lg font-medium text-slate-500">{data.currency}</span>
             </p>
           </div>
-          {!isPayable && <p className="text-sm">{statusMessages[data.status] ?? data.status}</p>}
-          {isPayable && (
-            <div className="space-y-2">
-              <h2 className="text-sm font-semibold">Choose a payment method</h2>
+        )}
+        <div className="space-y-4 p-6">
+          {!data && !errorMessage && <p className="text-center text-sm text-slate-500">Loading payment...</p>}
+          {errorMessage && (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{errorMessage}</p>
+          )}
+          {data && !isPayable && (
+            <p className="text-center text-sm text-slate-600">{statusMessages[data.status] ?? data.status}</p>
+          )}
+          {data && isPayable && (
+            <div className="space-y-3">
+              <h2 className="text-sm font-semibold text-slate-900">Choose a payment method</h2>
               {data.methods.map((method) => (
                 <button
                   key={method.code}
                   onClick={() => handleSelect(method)}
-                  className="w-full rounded border border-slate-300 px-4 py-3 text-left hover:bg-slate-100"
+                  className="flex w-full items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50/50"
                 >
-                  {method.displayName}
+                  <span className="flex h-9 w-9 items-center justify-center rounded-md bg-indigo-50 text-xs font-semibold text-indigo-700">
+                    {method.code.slice(0, 3).toUpperCase()}
+                  </span>
+                  <span className="flex-1 font-medium text-slate-900">{method.displayName}</span>
+                  <span className="text-slate-400">&rsaquo;</span>
                 </button>
               ))}
             </div>
           )}
-        </section>
-      )}
+        </div>
+      </section>
+      <p className="mt-6 text-xs text-slate-400">Secure payment processed by PayHub</p>
     </main>
   )
 }

@@ -1,6 +1,7 @@
 {
   "realm": "psp",
   "displayName": "Payment Service Provider",
+  "loginTheme": "psp",
   "enabled": true,
   "sslRequired": "external",
 

@@ -1,5 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiFetch } from '../api/apiFetch'
+import { PageHeader } from '../components/PageHeader'
+import { SecretNotice, SecretValue } from '../components/SecretNotice'
+import { StatusBadge } from '../components/StatusBadge'
 
 type ApiKey = {
   id: number
@@ -118,96 +121,108 @@ export function ClientPortalPage() {
   }
 
   return (
-    <section className="w-full max-w-3xl space-y-6">
-      <div className="rounded border border-slate-200 bg-white p-4 text-sm">
-        <h2 className="mb-2 text-lg font-semibold">{profile.client.name}</h2>
-        <p>
-          Merchant ID: <span className="font-mono">{profile.client.merchantId}</span>
-        </p>
+    <section className="space-y-6">
+      <PageHeader title="Integration" description="API credentials and redirect settings for connecting your system." />
+
+      <div className="card flex items-center justify-between p-6">
+        <div>
+          <p className="text-sm text-slate-500">Client</p>
+          <p className="text-lg font-semibold text-slate-900">{profile.client.name}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-sm text-slate-500">Merchant ID</p>
+          <p className="font-mono text-sm font-medium text-slate-900">{profile.client.merchantId}</p>
+        </div>
       </div>
 
       {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}
-      {message && <p className="text-sm text-green-700">{message}</p>}
+      {message && (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-700">{message}</p>
+      )}
 
-      <div className="space-y-3 rounded border border-slate-200 bg-white p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">API keys</h2>
-          <button
-            onClick={handleRegenerate}
-            className="rounded bg-slate-800 px-4 py-2 text-sm text-white hover:bg-slate-700"
-          >
-            Regenerate
+      <div className="card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">API keys</h2>
+            <p className="text-sm text-slate-500">Used by your backend to create payments.</p>
+          </div>
+          <button onClick={handleRegenerate} className="btn-primary">
+            Regenerate key
           </button>
         </div>
         {newApiKey && (
-          <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
-            <p>New API key (shown only once):</p>
-            <p className="break-all font-mono text-base">{newApiKey}</p>
+          <div className="border-b border-slate-200 p-6">
+            <SecretNotice title="New API key (shown only once)">
+              <SecretValue label="API key" value={newApiKey} />
+            </SecretNotice>
           </div>
         )}
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-100">
+          <thead className="bg-slate-50">
             <tr>
-              <th className="p-2">Key</th>
-              <th className="p-2">Status</th>
-              <th className="p-2">Created</th>
-              <th className="p-2">Last used</th>
+              <th className="table-header">Key</th>
+              <th className="table-header">Status</th>
+              <th className="table-header">Created</th>
+              <th className="table-header">Last used</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-slate-100">
             {profile.apiKeys.map((key) => (
-              <tr key={key.id} className="border-t border-slate-200">
-                <td className="p-2 font-mono">{key.keyPrefix}_...</td>
-                <td className="p-2">{key.status}</td>
-                <td className="p-2">{new Date(key.createdAt).toLocaleString()}</td>
-                <td className="p-2">{key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : '-'}</td>
+              <tr key={key.id}>
+                <td className="table-cell font-mono text-xs">{key.keyPrefix}_...</td>
+                <td className="table-cell">
+                  <StatusBadge active={key.status === 'ACTIVE'} activeText="Active" inactiveText="Revoked" />
+                </td>
+                <td className="table-cell">{new Date(key.createdAt).toLocaleString()}</td>
+                <td className="table-cell">{key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : '-'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      <div className="space-y-3 rounded border border-slate-200 bg-white p-4">
-        <div className="flex items-center justify-between">
+      <div className="card space-y-4 p-6">
+        <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold">Callback secret</h2>
-            <p className="text-sm text-slate-500">
-              Used to verify the signature of status callbacks. Status: {profile.callbackSecretSet ? 'set' : 'not set'}
-            </p>
+            <div className="flex items-center gap-3">
+              <h2 className="text-base font-semibold text-slate-900">Callback secret</h2>
+              <StatusBadge active={profile.callbackSecretSet} activeText="Set" inactiveText="Not set" />
+            </div>
+            <p className="mt-1 text-sm text-slate-500">Used to verify the signature of status callbacks.</p>
           </div>
-          <button
-            onClick={handleGenerateCallbackSecret}
-            className="rounded bg-slate-800 px-4 py-2 text-sm text-white hover:bg-slate-700"
-          >
-            Generate callback secret
+          <button onClick={handleGenerateCallbackSecret} className="btn-primary">
+            Generate secret
           </button>
         </div>
         {newCallbackSecret && (
-          <div className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
-            <p>New callback secret (shown only once, the previous one no longer works):</p>
-            <p className="break-all font-mono text-base">{newCallbackSecret}</p>
-          </div>
+          <SecretNotice title="New callback secret (shown only once, the previous one no longer works)">
+            <SecretValue label="Callback secret" value={newCallbackSecret} />
+          </SecretNotice>
         )}
       </div>
 
-      <form onSubmit={handleSaveSettings} className="space-y-3 rounded border border-slate-200 bg-white p-4">
-        <h2 className="text-lg font-semibold">Settings</h2>
-        <UrlField label="Success URL" value={settings.successUrl} onChange={(successUrl) => setSettings({ ...settings, successUrl })} />
-        <UrlField label="Failed URL" value={settings.failedUrl} onChange={(failedUrl) => setSettings({ ...settings, failedUrl })} />
-        <UrlField label="Error URL" value={settings.errorUrl} onChange={(errorUrl) => setSettings({ ...settings, errorUrl })} />
-        <UrlField label="Callback URL" value={settings.callbackUrl} onChange={(callbackUrl) => setSettings({ ...settings, callbackUrl })} />
-        <label className="flex flex-col gap-1 text-sm">
-          Bank merchant ID (from the acquirer bank, needed for card and QR payments)
-          <input
-            type="text"
-            value={settings.bankMerchantId}
-            onChange={(event) => setSettings({ ...settings, bankMerchantId: event.target.value })}
-            maxLength={50}
-            className="rounded border border-slate-300 px-2 py-1"
-          />
-        </label>
-        <button type="submit" className="rounded bg-slate-800 px-4 py-2 text-sm text-white hover:bg-slate-700">
-          Save
+      <form onSubmit={handleSaveSettings} className="card p-6">
+        <h2 className="text-base font-semibold text-slate-900">Settings</h2>
+        <p className="mt-1 text-sm text-slate-500">Where customers are sent after paying and where status updates are posted.</p>
+        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <UrlField label="Success URL" value={settings.successUrl} onChange={(successUrl) => setSettings({ ...settings, successUrl })} />
+          <UrlField label="Failed URL" value={settings.failedUrl} onChange={(failedUrl) => setSettings({ ...settings, failedUrl })} />
+          <UrlField label="Error URL" value={settings.errorUrl} onChange={(errorUrl) => setSettings({ ...settings, errorUrl })} />
+          <UrlField label="Callback URL" value={settings.callbackUrl} onChange={(callbackUrl) => setSettings({ ...settings, callbackUrl })} />
+          <label className="flex flex-col gap-1.5 sm:col-span-2">
+            <span className="field-label">Bank merchant ID</span>
+            <input
+              type="text"
+              value={settings.bankMerchantId}
+              onChange={(event) => setSettings({ ...settings, bankMerchantId: event.target.value })}
+              maxLength={50}
+              className="input"
+            />
+            <span className="text-xs text-slate-500">Issued by the acquirer bank, needed for card and QR payments.</span>
+          </label>
+        </div>
+        <button type="submit" className="btn-primary mt-5">
+          Save settings
         </button>
       </form>
     </section>
@@ -222,14 +237,14 @@ type UrlFieldProps = {
 
 function UrlField({ label, value, onChange }: UrlFieldProps) {
   return (
-    <label className="flex flex-col gap-1 text-sm">
-      {label}
+    <label className="flex flex-col gap-1.5">
+      <span className="field-label">{label}</span>
       <input
         type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder="https://..."
-        className="rounded border border-slate-300 px-2 py-1"
+        className="input"
       />
     </label>
   )

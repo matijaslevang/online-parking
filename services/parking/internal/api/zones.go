@@ -1,9 +1,11 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -21,6 +23,9 @@ type parkingLocationResponse struct {
 	StreetFrom              string             `json:"streetFrom"`
 	StreetTo                string             `json:"streetTo"`
 	ZoneType                string             `json:"zoneType"`
+	LotCodes                []string           `json:"lotCodes"`
+	Geometry                json.RawMessage    `json:"geometry"`
+	GeometryApproximate     bool               `json:"geometryApproximate"`
 	SourceDocument          string             `json:"sourceDocument"`
 	Verified                bool               `json:"verified"`
 	Description             string             `json:"description"`
@@ -101,6 +106,15 @@ func toParkingLocationResponse(location models.ParkingLocation) parkingLocationR
 		})
 	}
 
+	lotCodes := []string{}
+	if location.LotCodes != "" {
+		lotCodes = strings.Split(location.LotCodes, ",")
+	}
+	geometry := json.RawMessage("null")
+	if location.Geometry != "" {
+		geometry = json.RawMessage(location.Geometry)
+	}
+
 	return parkingLocationResponse{
 		ID:                      location.ID,
 		Name:                    location.Name,
@@ -108,6 +122,9 @@ func toParkingLocationResponse(location models.ParkingLocation) parkingLocationR
 		StreetFrom:              location.StreetFrom,
 		StreetTo:                location.StreetTo,
 		ZoneType:                location.ZoneType,
+		LotCodes:                lotCodes,
+		Geometry:                geometry,
+		GeometryApproximate:     location.GeometryApproximate,
 		SourceDocument:          location.SourceDocument,
 		Verified:                location.Verified,
 		Description:             location.Description,

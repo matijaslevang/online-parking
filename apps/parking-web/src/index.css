@@ -1,1 +1,6 @@
 @import 'tailwindcss';
+
+/* Grey map background so the zone colors stand out. Only the tiles are filtered, not the zone lines. */
+.parking-map .leaflet-tile-pane {
+  filter: grayscale(1) brightness(1.04) contrast(0.92);
+}

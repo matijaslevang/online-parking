@@ -2,7 +2,18 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { apiFetch } from '../api/apiFetch'
 import { redirectToPayment } from '../api/payment'
 import type { ActiveSession, ParkingOrder } from '../api/types'
-import { EmptyState, ErrorText, LoadingText, PageIntro, inputClass, primaryButtonClass, secondaryButtonClass } from '../components/ui'
+import {
+  EmptyState,
+  ErrorText,
+  LoadingText,
+  Modal,
+  PageIntro,
+  cardClass,
+  inputClass,
+  labelClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from '../components/ui'
 import { formatInstant, formatMoney, formatRemaining } from '../format'
 export function SessionsPage() {
   const [sessions, setSessions] = useState<ActiveSession[]>([])
@@ -51,20 +62,23 @@ export function SessionsPage() {
       )}
       <div className="grid gap-4">
         {sessions.map((session) => (
-          <article key={session.id} className="rounded border border-slate-200 bg-white p-5">
+          <article key={session.id} className={`${cardClass} p-5`}>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <h3 className="text-lg font-semibold">{session.parkingLocationName}</h3>
+                <h3 className="text-lg font-semibold text-slate-900">{session.parkingLocationName}</h3>
                 <p className="text-sm text-slate-500">{session.streetRange}</p>
-                <p className="mt-2 font-mono text-sm tracking-wide">{session.licencePlate}</p>
+                <p className="mt-3 inline-block rounded-md border border-slate-300 bg-slate-50 px-2 py-0.5 font-mono text-sm font-semibold tracking-wider text-slate-800">
+                  {session.licencePlate}
+                </p>
                 {session.vehicleLabel && <p className="text-sm text-slate-500">{session.vehicleLabel}</p>}
               </div>
-              <div className="sm:text-right">
-                <p className="text-2xl font-semibold">{formatRemaining(Math.max(0, Math.floor((new Date(session.expiresAt).getTime() - currentTime) / 1000)))}</p>
+              <div className="rounded-lg bg-blue-50 px-4 py-3 sm:text-right">
+                <p className="text-xs font-semibold tracking-wide text-blue-700 uppercase">Time left</p>
+                <p className="text-2xl font-semibold text-blue-900">{formatRemaining(Math.max(0, Math.floor((new Date(session.expiresAt).getTime() - currentTime) / 1000)))}</p>
                 <p className="text-sm text-slate-500">until {formatInstant(session.expiresAt, session.timeZone)}</p>
               </div>
             </div>
-            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+            <dl className="mt-4 grid gap-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-3">
               <div>
                 <dt className="text-slate-500">Started</dt>
                 <dd>{formatInstant(session.startsAt, session.timeZone)}</dd>
@@ -78,7 +92,11 @@ export function SessionsPage() {
                 <dd>{session.extensionAllowed ? session.extensionsRemaining : 'Not allowed'}</dd>
               </div>
             </dl>
-            {session.extensionAllowed && session.extensionsRemaining > 0 && <button type="button" className={`mt-4 ${primaryButtonClass}`} onClick={() => setExtensionSession(session)}>Extend parking</button>}
+            {session.extensionAllowed && session.extensionsRemaining > 0 && (
+              <button type="button" className={`mt-4 ${primaryButtonClass}`} onClick={() => setExtensionSession(session)}>
+                Extend parking
+              </button>
+            )}
           </article>
         ))}
       </div>
@@ -109,5 +127,45 @@ function ExtensionPanel({ session, onClose }: { session: ActiveSession; onClose:
       setIsSubmitting(false)
     }
   }
-  return <div className="fixed inset-0 z-1000 overflow-y-auto bg-slate-950/40 p-4"><div className="mx-auto mt-10 max-w-lg rounded bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><h3 className="text-lg font-semibold">Extend parking</h3><p className="text-sm text-slate-500">{session.parkingLocationName} · expires {formatInstant(session.expiresAt, session.timeZone)}</p></div><button type="button" onClick={onClose} className="text-slate-500">Close</button></div>{createdOrder && <p className="mt-5 rounded bg-slate-100 p-4 text-sm text-slate-700">Total: {formatMoney(createdOrder.amountMinor, createdOrder.currency)}</p>}<form onSubmit={submit} className="mt-5 space-y-4"><p className="text-sm text-slate-600">The server checks that the session is active, extension is permitted, its limit is not reached, and the added time fits the maximum parking duration.</p><label className="flex flex-col gap-1 text-sm">Additional duration (minutes)<input required disabled={createdOrder !== null} type="number" min={session.minDurationMinutes} max={session.maxDurationMinutes} value={duration} onChange={(event) => setDuration(event.target.value)} className={inputClass} /></label>{errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}<div className="flex gap-2"><button type="submit" disabled={isSubmitting} className={primaryButtonClass}>{isSubmitting ? 'Redirecting to payment…' : 'Continue to payment'}</button><button type="button" onClick={onClose} className={secondaryButtonClass}>Cancel</button></div></form></div></div>
+  return (
+    <Modal
+      title="Extend parking"
+      description={`${session.parkingLocationName} · expires ${formatInstant(session.expiresAt, session.timeZone)}`}
+      onClose={onClose}
+    >
+      {createdOrder && (
+        <p className="mt-5 rounded-lg bg-blue-50 p-4 text-sm font-medium text-blue-900">
+          Total: {formatMoney(createdOrder.amountMinor, createdOrder.currency)}
+        </p>
+      )}
+      <form onSubmit={submit} className="mt-5 space-y-4">
+        <p className="text-sm text-slate-500">
+          The server checks that the session is active, extension is permitted, its limit is not reached, and the added
+          time fits the maximum parking duration.
+        </p>
+        <label className={labelClass}>
+          Additional duration (minutes)
+          <input
+            required
+            disabled={createdOrder !== null}
+            type="number"
+            min={session.minDurationMinutes}
+            max={session.maxDurationMinutes}
+            value={duration}
+            onChange={(event) => setDuration(event.target.value)}
+            className={inputClass}
+          />
+        </label>
+        <ErrorText message={errorMessage} />
+        <div className="flex gap-2">
+          <button type="submit" disabled={isSubmitting} className={primaryButtonClass}>
+            {isSubmitting ? 'Redirecting to payment…' : 'Continue to payment'}
+          </button>
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
 }

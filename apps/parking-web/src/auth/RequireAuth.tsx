@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { hasAuthParams, useAuth } from 'react-oidc-context'
+import { Logo } from '../components/Logo'
 
 type RequireAuthProps = {
   children: ReactNode
@@ -45,5 +46,10 @@ function getRealmRoles(accessToken: string): string[] {
 }
 
 function StatusMessage({ text }: { text: string }) {
-  return <main className="flex min-h-screen items-center justify-center text-slate-500">{text}</main>
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 text-sm text-slate-500">
+      <Logo />
+      <p>{text}</p>
+    </main>
+  )
 }

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../api/apiFetch'
+import { PageHeader } from '../components/PageHeader'
+import { StatusBadge } from '../components/StatusBadge'
 
 type PaymentMethod = {
   paymentMethodId: number
@@ -32,34 +34,28 @@ export function PaymentMethodsPage() {
   }
 
   return (
-    <section className="w-full max-w-3xl space-y-3 rounded border border-slate-200 bg-white p-4">
-      <h2 className="text-lg font-semibold">Payment methods</h2>
-      {errorMessage && <p className="text-sm text-red-600">{errorMessage}</p>}
-      <table className="w-full text-left text-sm">
-        <thead className="bg-slate-100">
-          <tr>
-            <th className="p-2">Method</th>
-            <th className="p-2">Status</th>
-            <th className="p-2"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {methods.map((method) => (
-            <tr key={method.paymentMethodId} className="border-t border-slate-200">
-              <td className="p-2">{method.displayName}</td>
-              <td className="p-2">{method.active ? 'Active' : 'Inactive'}</td>
-              <td className="p-2">
-                <button
-                  onClick={() => handleToggle(method)}
-                  className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100"
-                >
-                  {method.active ? 'Deactivate' : 'Activate'}
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <section>
+      <PageHeader title="Payment methods" description="Choose which payment methods your customers can use at checkout." />
+      {errorMessage && <p className="mb-4 text-sm text-red-600">{errorMessage}</p>}
+      <div className="card divide-y divide-slate-100">
+        {methods.map((method) => (
+          <div key={method.paymentMethodId} className="flex items-center justify-between gap-4 px-6 py-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-50 text-xs font-semibold text-indigo-700">
+                {method.code.slice(0, 3).toUpperCase()}
+              </div>
+              <p className="font-medium text-slate-900">{method.displayName}</p>
+            </div>
+            <div className="flex items-center gap-4">
+              <StatusBadge active={method.active} />
+              <button onClick={() => handleToggle(method)} className="btn-secondary">
+                {method.active ? 'Deactivate' : 'Activate'}
+              </button>
+            </div>
+          </div>
+        ))}
+        {methods.length === 0 && <p className="px-6 py-10 text-center text-sm text-slate-500">No payment methods available.</p>}
+      </div>
     </section>
   )
 }

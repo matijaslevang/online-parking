@@ -6,8 +6,10 @@ import {
   ErrorText,
   LoadingText,
   PageIntro,
+  cardClass,
   dangerButtonClass,
   inputClass,
+  labelClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from '../components/ui'
@@ -84,9 +86,9 @@ export function VehiclesPage() {
     <section>
       <PageIntro title="Vehicles">Save the licence plates you use when buying parking.</PageIntro>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_1fr]">
-        <form onSubmit={handleSubmit} className="space-y-3 rounded border border-slate-200 bg-white p-4">
-          <h3 className="font-semibold">{editingId === null ? 'Add vehicle' : 'Edit vehicle'}</h3>
-          <label className="flex flex-col gap-1 text-sm">
+        <form onSubmit={handleSubmit} className={`space-y-4 p-5 ${cardClass}`}>
+          <h2 className="text-base font-semibold text-slate-900">{editingId === null ? 'Add vehicle' : 'Edit vehicle'}</h2>
+          <label className={labelClass}>
             Licence plate
             <input
               required
@@ -96,9 +98,9 @@ export function VehiclesPage() {
               placeholder="BG 123 AA"
               className={inputClass}
             />
-            <span className="text-xs text-slate-500">Spaces and hyphens are ignored.</span>
+            <span className="text-xs font-normal text-slate-500">Spaces and hyphens are ignored.</span>
           </label>
-          <label className="flex flex-col gap-1 text-sm">
+          <label className={labelClass}>
             Label
             <input
               value={form.label}
@@ -125,12 +127,14 @@ export function VehiclesPage() {
           {isLoading && <LoadingText />}
           {!isLoading && vehicles.length === 0 && <EmptyState message="You have not added a vehicle yet." />}
           {vehicles.length > 0 && (
-            <ul className="divide-y divide-slate-200 rounded border border-slate-200 bg-white">
+            <ul className={`divide-y divide-slate-100 ${cardClass}`}>
               {vehicles.map((vehicle) => (
-                <li key={vehicle.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                <li key={vehicle.id} className="flex items-center justify-between gap-4 px-5 py-4">
                   <div>
-                    <p className="font-mono text-sm font-medium tracking-wide">{vehicle.licencePlate}</p>
-                    {vehicle.label && <p className="text-sm text-slate-500">{vehicle.label}</p>}
+                    <p className="inline-block rounded-md border border-slate-300 bg-slate-50 px-2 py-0.5 font-mono text-sm font-semibold tracking-wider text-slate-800">
+                      {vehicle.licencePlate}
+                    </p>
+                    {vehicle.label && <p className="mt-1 text-sm text-slate-500">{vehicle.label}</p>}
                   </div>
                   <div className="flex gap-2">
                     <button type="button" onClick={() => beginEdit(vehicle)} disabled={isSubmitting} className={secondaryButtonClass}>

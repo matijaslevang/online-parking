@@ -1,6 +1,7 @@
 {
   "realm": "bank",
   "displayName": "Bank",
+  "loginTheme": "bank",
   "enabled": true,
   "sslRequired": "external",
 

@@ -42,25 +42,15 @@ type createExtensionRequest struct {
 }
 
 type historyEntryResponse struct {
-	ID                  uint                     `json:"id"`
-	ParkingLocationName string                   `json:"parkingLocationName"`
-	StreetRange         string                   `json:"streetRange"`
-	TimeZone            string                   `json:"timeZone"`
-	LicencePlate        string                   `json:"licencePlate"`
-	VehicleLabel        string                   `json:"vehicleLabel"`
-	StartsAt            string                   `json:"startsAt"`
-	ExpiresAt           string                   `json:"expiresAt"`
-	Status              string                   `json:"status"`
-	ExtensionCount      int                      `json:"extensionCount"`
-	Payments            []paymentOutcomeResponse `json:"payments"`
-}
-
-type paymentOutcomeResponse struct {
-	MerchantOrderID string `json:"merchantOrderId"`
-	AmountMinor     int64  `json:"amountMinor"`
-	Currency        string `json:"currency"`
-	Status          string `json:"status"`
-	CreatedAt       string `json:"createdAt"`
+	ID           uint   `json:"id"`
+	StreetRange  string `json:"streetRange"`
+	ZoneType     string `json:"zoneType"`
+	TimeZone     string `json:"timeZone"`
+	LicencePlate string `json:"licencePlate"`
+	VehicleLabel string `json:"vehicleLabel"`
+	StartsAt     string `json:"startsAt"`
+	ExpiresAt    string `json:"expiresAt"`
+	Status       string `json:"status"`
 }
 
 func (h SessionHandler) ListActive(w http.ResponseWriter, r *http.Request) {
@@ -208,99 +198,38 @@ func (h SessionHandler) ListHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	payments, err := h.paymentsBySession(user.ID, sessions)
-	if err != nil {
-		log.Printf("list session history for user %s: %v", user.ID, err)
-		writeError(w, http.StatusInternalServerError, "could not load parking history")
-		return
-	}
-
+	now := time.Now()
 	response := make([]historyEntryResponse, 0, len(sessions))
 	for _, session := range sessions {
-		sessionPayments := payments[session.ID]
-		if sessionPayments == nil {
-			sessionPayments = []paymentOutcomeResponse{}
+		// Sessions are never updated when they run out, so an active session past its expiry is reported as expired.
+		status := session.Status
+		if status == models.SessionStatusActive && !session.ExpiresAt.After(now) {
+			status = models.SessionStatusExpired
 		}
+
 		response = append(response, historyEntryResponse{
-			ID:                  session.ID,
-			ParkingLocationName: session.ParkingLocation.Name,
-			StreetRange:         streetRange(session.ParkingLocation.Street, session.ParkingLocation.StreetFrom, session.ParkingLocation.StreetTo),
-			TimeZone:            session.ParkingLocation.TimeZone,
-			LicencePlate:        session.LicencePlate,
-			VehicleLabel:        session.Vehicle.Label,
-			StartsAt:            formatInstant(session.StartsAt),
-			ExpiresAt:           formatInstant(session.ExpiresAt),
-			Status:              string(session.Status),
-			ExtensionCount:      session.ExtensionCount,
-			Payments:            sessionPayments,
+			ID:           session.ID,
+			StreetRange:  streetRange(session.ParkingLocation.Street, session.ParkingLocation.StreetFrom, session.ParkingLocation.StreetTo),
+			ZoneType:     session.ParkingLocation.ZoneType,
+			TimeZone:     session.ParkingLocation.TimeZone,
+			LicencePlate: session.LicencePlate,
+			VehicleLabel: session.Vehicle.Label,
+			StartsAt:     formatInstant(session.StartsAt),
+			ExpiresAt:    formatInstant(session.ExpiresAt),
+			Status:       string(status),
 		})
 	}
 	writeJSON(w, http.StatusOK, response)
-}
-
-func (h SessionHandler) paymentsBySession(ownerUserID string, sessions []models.ParkingSession) (map[uint][]paymentOutcomeResponse, error) {
-	grouped := map[uint][]paymentOutcomeResponse{}
-	if len(sessions) == 0 {
-		return grouped, nil
-	}
-
-	sessionByInitialOrder := map[uint]uint{}
-	for _, session := range sessions {
-		sessionByInitialOrder[session.InitialOrderID] = session.ID
-	}
-
-	var orders []models.ParkingOrder
-	err := h.DB.Where("owner_user_id = ?", ownerUserID).Order("created_at").Find(&orders).Error
-	if err != nil {
-		return nil, err
-	}
-	if len(orders) == 0 {
-		return grouped, nil
-	}
-
-	orderIDs := make([]uint, 0, len(orders))
-	for _, order := range orders {
-		orderIDs = append(orderIDs, order.ID)
-	}
-
-	var attempts []models.PaymentAttempt
-	err = h.DB.Where("parking_order_id IN ?", orderIDs).Order("created_at").Find(&attempts).Error
-	if err != nil {
-		return nil, err
-	}
-
-	attemptsByOrder := map[uint][]models.PaymentAttempt{}
-	for _, attempt := range attempts {
-		attemptsByOrder[attempt.ParkingOrderID] = append(attemptsByOrder[attempt.ParkingOrderID], attempt)
-	}
-
-	for _, order := range orders {
-		sessionID := uint(0)
-		if order.ParkingSessionID != nil {
-			sessionID = *order.ParkingSessionID
-		} else if id, found := sessionByInitialOrder[order.ID]; found {
-			sessionID = id
-		}
-		if sessionID == 0 {
-			continue
-		}
-		for _, attempt := range attemptsByOrder[order.ID] {
-			grouped[sessionID] = append(grouped[sessionID], paymentOutcomeResponse{
-				MerchantOrderID: attempt.MerchantOrderID,
-				AmountMinor:     attempt.AmountMinor,
-				Currency:        attempt.Currency,
-				Status:          string(attempt.Status),
-				CreatedAt:       formatInstant(attempt.CreatedAt),
-			})
-		}
-	}
-	return grouped, nil
 }
 
 func formatInstant(value time.Time) string {
 	return value.UTC().Format("2006-01-02T15:04:05Z")
 }
 
+// streetRange describes where a section is. Whole streets and plateaus have no cross streets.
 func streetRange(street, from, to string) string {
+	if from == "" || to == "" {
+		return street
+	}
 	return fmt.Sprintf("%s, %s – %s", street, from, to)
 }

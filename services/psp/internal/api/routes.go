@@ -27,6 +27,10 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 	mux.Handle("POST /api/clients", authenticator.RequireUser(createClientHandler))
 	mux.Handle("PATCH /api/clients/{id}/active", authenticator.RequireUser(setClientActiveHandler))
 
+	paymentPluginHandler := PaymentPluginHandler{Registry: registry}
+	listPluginsHandler := auth.RequireAnyRole(http.HandlerFunc(paymentPluginHandler.List), "super-admin")
+	mux.Handle("GET /api/payment-plugins", authenticator.RequireUser(listPluginsHandler))
+
 	paymentMethodHandler := PaymentMethodHandler{DB: db}
 	listMethodsHandler := auth.RequireAnyRole(http.HandlerFunc(paymentMethodHandler.List), "merchant")
 	setMethodActiveHandler := auth.RequireAnyRole(http.HandlerFunc(paymentMethodHandler.SetActive), "merchant")

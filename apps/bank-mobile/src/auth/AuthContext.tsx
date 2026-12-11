@@ -8,6 +8,8 @@ import {
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, ReactNode, useContext, useState } from 'react';
 
+import { CurrentUser, fetchCurrentUser } from '../api/user';
+
 WebBrowser.maybeCompleteAuthSession();
 
 const issuerUrl = process.env.EXPO_PUBLIC_KEYCLOAK_ISSUER_URL ?? '';
@@ -15,6 +17,7 @@ const clientId = 'bank-mobile';
 
 type AuthContextValue = {
   accessToken: string | null;
+  user: CurrentUser | null;
   canLogIn: boolean;
   loginError: string | null;
   logIn: () => void;
@@ -38,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     discovery,
   );
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [user, setUser] = useState<CurrentUser | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
 
   async function logIn() {
@@ -51,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    let token: string;
     try {
       const tokens = await exchangeCodeAsync(
         {
@@ -61,17 +66,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
         discovery,
       );
-      setAccessToken(tokens.accessToken);
+      token = tokens.accessToken;
     } catch {
       setLoginError('Login failed.');
+      return;
     }
+
+    // The profile is only shown in the UI, so the app stays usable when it cannot be loaded.
+    try {
+      setUser(await fetchCurrentUser(token));
+    } catch {
+      setUser(null);
+    }
+    setAccessToken(token);
   }
 
   function logOut() {
     setAccessToken(null);
+    setUser(null);
   }
 
-  const value = { accessToken, canLogIn: request !== null, loginError, logIn, logOut };
+  const value = { accessToken, user, canLogIn: request !== null, loginError, logIn, logOut };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

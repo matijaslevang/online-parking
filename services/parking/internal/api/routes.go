@@ -9,7 +9,7 @@ import (
 	"parking/internal/psp"
 )
 
-func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, geocoder SegmentGeocoder, pspClient *psp.Client, pspCallbackSecret string) http.Handler {
+func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, geocoder AddressGeocoder, pspClient *psp.Client, pspCallbackSecret string) http.Handler {
 	mux := http.NewServeMux()
 
 	healthHandler := HealthHandler{DB: db}
@@ -24,9 +24,9 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, geocoder SegmentG
 	mux.Handle("GET /api/parking-locations", authenticator.RequireUser(listLocationsHandler))
 	mux.Handle("GET /api/parking-locations/{id}", authenticator.RequireUser(getLocationHandler))
 
-	mapSegmentHandler := MapSegmentHandler{DB: db, Geocoder: geocoder}
-	getMapSegmentHandler := auth.RequireAnyRole(http.HandlerFunc(mapSegmentHandler.Get), "user")
-	mux.Handle("GET /api/parking-locations/{id}/map-segment", authenticator.RequireUser(getMapSegmentHandler))
+	addressLookupHandler := AddressLookupHandler{DB: db, Geocoder: geocoder}
+	lookupAddressHandler := auth.RequireAnyRole(http.HandlerFunc(addressLookupHandler.Lookup), "user")
+	mux.Handle("GET /api/address-lookup", authenticator.RequireUser(lookupAddressHandler))
 
 	vehicleHandler := VehicleHandler{DB: db}
 	listVehiclesHandler := auth.RequireAnyRole(http.HandlerFunc(vehicleHandler.List), "user")
