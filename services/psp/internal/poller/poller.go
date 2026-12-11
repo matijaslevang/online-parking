@@ -12,19 +12,22 @@ import (
 	"psp/internal/models"
 	"psp/internal/payment"
 	"psp/internal/plugin"
+	"psp/internal/refund"
 	"psp/internal/transition"
 )
 
 const (
 	pollInterval  = 30 * time.Second
 	minAttemptAge = 2 * time.Minute
+	minRefundAge  = time.Minute
 	batchSize     = 20
 	checkTimeout  = 30 * time.Second
 	pollerSource  = "status-poller"
 )
 
-// Poller finishes payments whose result never reached the PSP (closed tab, lost connection, provider down).
-// It runs in every PSP instance. SKIP LOCKED makes instances take different attempts.
+// Poller finishes payments whose result never reached the PSP (closed tab, lost connection, provider down)
+// and refunds whose provider answer is still unknown.
+// It runs in every PSP instance. SKIP LOCKED makes instances take different attempts and refunds.
 type Poller struct {
 	DB       *gorm.DB
 	Registry *plugin.Registry
@@ -41,6 +44,7 @@ func (p Poller) Run(ctx context.Context) {
 		case <-ticker.C:
 			p.expireUnstartedTransactions()
 			p.checkPendingAttempts(ctx)
+			p.checkPendingRefunds(ctx)
 		}
 	}
 }
@@ -158,5 +162,46 @@ func (p Poller) checkAttempt(ctx context.Context, tx *gorm.DB, attempt models.Pa
 	case deadlinePassed:
 		payment.FinishAttempt(tx, attempt.ID, plugin.AttemptExpired, "", "not paid before the deadline")
 		payment.MoveTransaction(p.DB, transaction.ID, models.TransactionExpired, pollerSource)
+	}
+}
+
+// checkPendingRefunds repeats refunds whose provider answer is unknown. A failed refund is not repeated:
+// the transaction stays REFUND_PENDING and is resolved by hand.
+func (p Poller) checkPendingRefunds(ctx context.Context) {
+	ids, err := p.claimPendingRefunds()
+	if err != nil {
+		log.Printf("poller: claim pending refunds: %v", err)
+		return
+	}
+
+	processor := refund.Processor{DB: p.DB, Registry: p.Registry}
+	for _, id := range ids {
+		p.processRefund(ctx, processor, id)
+	}
+}
+
+// claimPendingRefunds moves updated_at forward, so no other instance takes the same refunds
+// while they are being processed.
+func (p Poller) claimPendingRefunds() ([]string, error) {
+	var ids []string
+	err := p.DB.Transaction(func(tx *gorm.DB) error {
+		err := tx.Model(&models.RefundRecord{}).
+			Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+			Where("status = ? AND updated_at < ?", plugin.RefundPending, time.Now().Add(-minRefundAge)).
+			Order("updated_at").Limit(batchSize).Pluck("id", &ids).Error
+		if err != nil || len(ids) == 0 {
+			return err
+		}
+		return tx.Model(&models.RefundRecord{}).Where("id IN ?", ids).Update("updated_at", time.Now()).Error
+	})
+	return ids, err
+}
+
+func (p Poller) processRefund(ctx context.Context, processor refund.Processor, refundID string) {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+
+	if err := processor.Process(ctx, refundID); err != nil {
+		log.Printf("poller: process refund %s: %v", refundID, err)
 	}
 }

@@ -21,6 +21,7 @@ func Migrate(db *gorm.DB) error {
 		&models.TransactionStatusHistory{},
 		&models.PaymentAttempt{},
 		&models.CallbackDelivery{},
+		&models.RefundRecord{},
 	)
 	if err != nil {
 		return err

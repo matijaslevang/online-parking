@@ -211,8 +211,111 @@ func (p *Plugin) CheckStatus(ctx context.Context, request plugin.StatusRequest) 
 	}
 }
 
+// Refund returns the whole captured amount. The refund id is sent as PayPal-Request-Id, so a repeated call
+// does not refund twice. When the PayPal refund id is known, only its status is read.
+// A network error or an unexpected status returns an error, because then the result is unknown.
 func (p *Plugin) Refund(ctx context.Context, request plugin.RefundRequest) (plugin.RefundResult, error) {
-	return plugin.RefundResult{}, errors.New("paypal refund is not implemented yet")
+	token, err := p.accessToken(ctx)
+	if err != nil {
+		return plugin.RefundResult{}, err
+	}
+
+	if request.ProviderRefundID != "" {
+		return p.readRefund(ctx, token, request.ProviderRefundID)
+	}
+
+	refundRequest := map[string]any{
+		"amount": map[string]string{
+			"currency_code": request.Currency,
+			"value":         request.Amount,
+		},
+	}
+	if request.Reason != "" {
+		refundRequest["note_to_payer"] = request.Reason
+	}
+	requestBody, err := json.Marshal(refundRequest)
+	if err != nil {
+		return plugin.RefundResult{}, err
+	}
+
+	path := "/v2/payments/captures/" + url.PathEscape(request.ExternalReference) + "/refund"
+	statusCode, responseBody, err := p.send(ctx, http.MethodPost, token, path, request.RefundID, requestBody)
+	if err != nil {
+		return plugin.RefundResult{}, fmt.Errorf("paypal refund: %w", err)
+	}
+
+	switch statusCode {
+	case http.StatusOK, http.StatusCreated:
+		return parseRefund(responseBody)
+	case http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity:
+		issue := rejectionIssue(responseBody)
+		if issue == "CAPTURE_FULLY_REFUNDED" {
+			return plugin.RefundResult{Status: plugin.RefundDone}, nil
+		}
+		if issue == "" {
+			issue = "refund rejected"
+		}
+		return plugin.RefundResult{Status: plugin.RefundFailed, FailureReason: issue}, nil
+	default:
+		return plugin.RefundResult{}, fmt.Errorf("paypal refund: status %d: %s", statusCode, responseBody)
+	}
+}
+
+func (p *Plugin) readRefund(ctx context.Context, token string, providerRefundID string) (plugin.RefundResult, error) {
+	path := "/v2/payments/refunds/" + url.PathEscape(providerRefundID)
+	statusCode, responseBody, err := p.send(ctx, http.MethodGet, token, path, "", nil)
+	if err != nil {
+		return plugin.RefundResult{}, fmt.Errorf("paypal get refund: %w", err)
+	}
+	if statusCode != http.StatusOK {
+		return plugin.RefundResult{}, fmt.Errorf("paypal get refund: status %d: %s", statusCode, responseBody)
+	}
+	return parseRefund(responseBody)
+}
+
+func parseRefund(responseBody []byte) (plugin.RefundResult, error) {
+	var refund struct {
+		ID            string `json:"id"`
+		Status        string `json:"status"`
+		StatusDetails struct {
+			Reason string `json:"reason"`
+		} `json:"status_details"`
+	}
+	if err := json.Unmarshal(responseBody, &refund); err != nil {
+		return plugin.RefundResult{}, fmt.Errorf("paypal refund: invalid response: %w", err)
+	}
+
+	result := plugin.RefundResult{ExternalReference: refund.ID}
+	switch refund.Status {
+	case "COMPLETED":
+		result.Status = plugin.RefundDone
+	case "FAILED", "CANCELLED":
+		result.Status = plugin.RefundFailed
+		result.FailureReason = "refund " + refund.Status
+		if refund.StatusDetails.Reason != "" {
+			result.FailureReason += ": " + refund.StatusDetails.Reason
+		}
+	default:
+		result.Status = plugin.RefundPending
+	}
+	return result, nil
+}
+
+func rejectionIssue(responseBody []byte) string {
+	var rejection struct {
+		Name    string `json:"name"`
+		Details []struct {
+			Issue string `json:"issue"`
+		} `json:"details"`
+	}
+	_ = json.Unmarshal(responseBody, &rejection)
+
+	for _, detail := range rejection.Details {
+		if detail.Issue != "" {
+			return detail.Issue
+		}
+	}
+	return rejection.Name
 }
 
 func parseFirstCapture(responseBody []byte) (capture, error) {

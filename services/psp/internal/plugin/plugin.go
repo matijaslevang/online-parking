@@ -101,15 +101,24 @@ type FinalizeResult struct {
 	FailureReason     string
 }
 
+// RefundRequest refunds the whole payment. RefundID is stable for one refund, so plugins use it to make
+// a repeated call safe. ExternalReference is the provider's payment id (for example the PayPal capture id).
+// ProviderRefundID is set when the provider already accepted the refund and only its status is needed.
 type RefundRequest struct {
+	RefundID          string
 	AttemptID         string
 	ExternalReference string
+	ProviderRefundID  string
 	Amount            string
 	Currency          string
 	Reason            string
 }
 
+// RefundResult.Status is RefundDone, RefundFailed or RefundPending (not final yet).
+// A returned error means the result is unknown, so the refund stays pending and is repeated later.
+// ExternalReference is the provider's refund id.
 type RefundResult struct {
 	Status            string
 	ExternalReference string
+	FailureReason     string
 }
