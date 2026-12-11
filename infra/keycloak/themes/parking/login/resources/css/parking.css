@@ -1,0 +1,88 @@
+/* Matches the colors and logo of the PSP web app (apps/parking-web). */
+:root {
+    --parking-accent: #2563eb;
+    --parking-accent-hover: #1d4ed8;
+    --parking-accent-light: #eff6ff;
+    --parking-text: #0f172a;
+    --parking-text-muted: #64748b;
+    --parking-border: #e2e8f0;
+    --keycloak-card-top-color: transparent;
+    --pf-v5-global--primary-color--100: var(--parking-accent);
+    --pf-v5-global--primary-color--200: var(--parking-accent-hover);
+    --pf-v5-global--link--Color: var(--parking-accent);
+    --pf-v5-global--link--Color--hover: var(--parking-accent-hover);
+    --pf-v5-c-button--m-primary--BackgroundColor: var(--parking-accent);
+    --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--parking-accent-hover);
+    --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--parking-accent-hover);
+    --pf-v5-c-button--m-primary--active--BackgroundColor: var(--parking-accent-hover);
+}
+
+.login-pf body {
+    background: radial-gradient(circle at top, var(--parking-accent-light) 0, #f8fafc 55%);
+    color: var(--parking-text);
+}
+
+.pf-v5-c-login__container {
+    grid-template-columns: minmax(0, 28rem);
+    padding-inline: 16px;
+}
+
+.pf-v5-c-login__main {
+    border: 1px solid var(--parking-border);
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+}
+
+.pf-v5-c-login__main-header {
+    border-top: none;
+}
+
+.pf-v5-c-title.pf-m-3xl {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: var(--parking-text);
+}
+
+.pf-v5-c-form__label-text {
+    font-weight: 500;
+    color: #334155;
+}
+
+.pf-v5-c-form-control {
+    --pf-v5-c-form-control--hover--after--BorderBottomColor: var(--parking-accent);
+    --pf-v5-c-form-control--focus--after--BorderBottomColor: var(--parking-accent);
+}
+
+.pf-v5-c-form-control > input:focus {
+    outline-color: var(--parking-accent);
+}
+
+.pf-v5-c-button.pf-m-primary {
+    border-radius: 8px;
+    padding-block: 10px;
+    font-weight: 600;
+}
+
+#kc-header-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0;
+    letter-spacing: normal;
+}
+
+#kc-header-wrapper::before {
+    content: "";
+    width: 44px;
+    height: 44px;
+    margin-right: 12px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232563EB'/%3E%3Cpath d='M11 24V8h6.5a5 5 0 0 1 0 10H15v6z M15 11.5v3h2.3a1.5 1.5 0 0 0 0-3z' fill='%23fff' fill-rule='evenodd'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+#kc-header-wrapper::after {
+    content: "ParkNS";
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--parking-text);
+    text-transform: none;
+}

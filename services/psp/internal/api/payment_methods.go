@@ -38,7 +38,7 @@ const listMethodsColumns = `payment_methods.id AS payment_method_id,
 	payment_methods.display_name,
 	client_payment_methods.active`
 
-// List returns the payment methods of the logged-in client.
+// List returns the payment methods of the logged-in client that the PSP currently supports.
 func (h PaymentMethodHandler) List(w http.ResponseWriter, r *http.Request) {
 	client, found := loggedInClient(h.DB, w, r)
 	if !found {
@@ -49,7 +49,7 @@ func (h PaymentMethodHandler) List(w http.ResponseWriter, r *http.Request) {
 	err := h.DB.Table("client_payment_methods").
 		Select(listMethodsColumns).
 		Joins("JOIN payment_methods ON payment_methods.id = client_payment_methods.payment_method_id").
-		Where("client_payment_methods.client_id = ?", client.ID).
+		Where("client_payment_methods.client_id = ? AND payment_methods.active = ?", client.ID, true).
 		Order("payment_methods.id").
 		Scan(&items).Error
 	if err != nil {
@@ -87,7 +87,10 @@ func (h PaymentMethodHandler) SetActive(w http.ResponseWriter, r *http.Request) 
 		}
 
 		var link models.ClientPaymentMethod
-		err := tx.Where("client_id = ? AND payment_method_id = ?", client.ID, methodID).First(&link).Error
+		err := tx.Joins("JOIN payment_methods ON payment_methods.id = client_payment_methods.payment_method_id").
+			Where("client_payment_methods.client_id = ? AND client_payment_methods.payment_method_id = ? AND payment_methods.active = ?",
+				client.ID, methodID, true).
+			First(&link).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errMethodNotFound
 		}
@@ -98,7 +101,9 @@ func (h PaymentMethodHandler) SetActive(w http.ResponseWriter, r *http.Request) 
 		if !*request.Active && link.Active {
 			var otherActiveCount int64
 			err := tx.Model(&models.ClientPaymentMethod{}).
-				Where("client_id = ? AND active = ? AND id <> ?", client.ID, true, link.ID).
+				Joins("JOIN payment_methods ON payment_methods.id = client_payment_methods.payment_method_id").
+				Where("client_payment_methods.client_id = ? AND client_payment_methods.active = ? AND payment_methods.active = ? AND client_payment_methods.id <> ?",
+					client.ID, true, true, link.ID).
 				Count(&otherActiveCount).Error
 			if err != nil {
 				return err

@@ -32,10 +32,11 @@ const (
 // Plugin sends card and QR payments to the acquirer bank. One instance is registered per method (CARD, QR),
 // because the bank shows a card form or a QR code depending on the method.
 type Plugin struct {
-	methodCode string
-	baseURL    string
-	secret     string
-	httpClient *http.Client
+	methodCode  string
+	displayName string
+	baseURL     string
+	secret      string
+	httpClient  *http.Client
 }
 
 type createPaymentRequest struct {
@@ -72,17 +73,22 @@ type StatusMessage struct {
 	AcquirerTimestamp   string `json:"acquirerTimestamp"`
 }
 
-func New(methodCode string, baseURL string, secret string) *Plugin {
+func New(methodCode string, displayName string, baseURL string, secret string) *Plugin {
 	return &Plugin{
-		methodCode: methodCode,
-		baseURL:    strings.TrimRight(baseURL, "/"),
-		secret:     secret,
-		httpClient: &http.Client{Timeout: 10 * time.Second},
+		methodCode:  methodCode,
+		displayName: displayName,
+		baseURL:     strings.TrimRight(baseURL, "/"),
+		secret:      secret,
+		httpClient:  &http.Client{Timeout: 10 * time.Second},
 	}
 }
 
 func (p *Plugin) MethodCode() string {
 	return p.methodCode
+}
+
+func (p *Plugin) DisplayName() string {
+	return p.displayName
 }
 
 func (p *Plugin) RefundType() string {

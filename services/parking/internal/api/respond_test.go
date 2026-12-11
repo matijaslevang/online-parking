@@ -35,3 +35,12 @@ func TestDecodeJSONRejectsUnexpectedAndTrailingInput(t *testing.T) {
 		})
 	}
 }
+
+func TestStreetRangeWithoutCrossStreets(t *testing.T) {
+	if got := streetRange("Dunavska", "", ""); got != "Dunavska" {
+		t.Fatalf("streetRange = %q, want the street only", got)
+	}
+	if got := streetRange("Sutjeska", "Maksima Gorkog", "Radnička"); got != "Sutjeska, Maksima Gorkog – Radnička" {
+		t.Fatalf("streetRange = %q", got)
+	}
+}

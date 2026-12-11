@@ -1,6 +1,7 @@
 {
   "realm": "parking",
   "displayName": "Online Parking",
+  "loginTheme": "parking",
   "enabled": true,
   "sslRequired": "external",
 

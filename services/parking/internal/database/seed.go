@@ -1,20 +1,82 @@
 package database
 
 import (
-	"errors"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 
 	"parking/internal/models"
 )
 
-// Seed inserts development defaults only when their stable display name is absent.
-// It never overwrites, deactivates, or deletes a location a developer has already
-// created or edited in the local database.
-// Prices are a local price list in minor units (100 = 1.00 RSD). The billing formula and currency policy are still open.
+// Built by cmd/import-zones from the JKP Parking servis Novi Sad street lists and OpenStreetMap.
+//
+//go:embed data/parking_sections.geojson
+var parkingSectionsGeoJSON []byte
+
+const illustrativeSourceDocument = "Illustrative development catalogue"
+
+// zoneRule holds the rules shared by every street section of a zone.
+// Prices are from parkingns.rs (December 2026), in minor units (100 = 1.00 RSD).
+// The official charging hours are 7–21 on weekdays and 7–14 on Saturday; a location
+// has one daily window, so 7–21 is used for every day.
+type zoneRule struct {
+	hourlyPriceMinor        int64
+	minDurationMinutes      int
+	maxDurationMinutes      int
+	maxTotalDurationMinutes int
+	maxExtensionCount       int
+}
+
+var zoneRules = map[string]zoneRule{
+	// Ekstra zone: at most 60 minutes, then the car must leave.
+	"EXTRA": {hourlyPriceMinor: 10000, minDurationMinutes: 15, maxDurationMinutes: 60, maxTotalDurationMinutes: 60, maxExtensionCount: 0},
+	// Red zone: at most 120 minutes in total.
+	"RED": {hourlyPriceMinor: 6000, minDurationMinutes: 15, maxDurationMinutes: 120, maxTotalDurationMinutes: 120, maxExtensionCount: 1},
+	// Blue and white zones have no official time limit; these limits keep a single purchase reasonable.
+	"BLUE":  {hourlyPriceMinor: 5000, minDurationMinutes: 15, maxDurationMinutes: 240, maxTotalDurationMinutes: 840, maxExtensionCount: 3},
+	"WHITE": {hourlyPriceMinor: 3000, minDurationMinutes: 15, maxDurationMinutes: 480, maxTotalDurationMinutes: 840, maxExtensionCount: 2},
+}
+
+type sectionCollection struct {
+	Imported string           `json:"imported"`
+	Features []sectionFeature `json:"features"`
+}
+
+type sectionFeature struct {
+	Properties struct {
+		Name        string   `json:"name"`
+		Zone        string   `json:"zone"`
+		Street      string   `json:"street"`
+		From        string   `json:"from"`
+		To          string   `json:"to"`
+		Detail      string   `json:"detail"`
+		LotCodes    []string `json:"lotCodes"`
+		Approximate bool     `json:"approximate"`
+	} `json:"properties"`
+	Geometry json.RawMessage `json:"geometry"`
+}
+
+// Seed loads the official parking sections. New sections are created with the rules of their zone.
+// For existing sections only the imported data (zone, street, map geometry) is refreshed, so
+// rules a developer changed locally are kept. The old illustrative locations are deactivated;
+// they stay in the database because orders and sessions refer to them.
 func Seed(db *gorm.DB) error {
+	locations, err := officialLocations()
+	if err != nil {
+		return err
+	}
+
 	return db.Transaction(func(tx *gorm.DB) error {
-		for _, location := range defaultLocations() {
+		err := tx.Model(&models.ParkingLocation{}).
+			Where("source_document = ?", illustrativeSourceDocument).
+			Update("active", false).Error
+		if err != nil {
+			return err
+		}
+		for _, location := range locations {
 			if err := seedLocation(tx, location); err != nil {
 				return err
 			}
@@ -25,174 +87,74 @@ func Seed(db *gorm.DB) error {
 
 func seedLocation(db *gorm.DB, location models.ParkingLocation) error {
 	var existing models.ParkingLocation
-	err := db.Where("name = ?", location.Name).First(&existing).Error
-	if err == nil {
-		return nil
+	result := db.Where("name = ?", location.Name).Limit(1).Find(&existing)
+	if result.Error != nil {
+		return result.Error
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return err
+	if result.RowsAffected == 0 {
+		return db.Create(&location).Error
 	}
 
-	return db.Create(&location).Error
+	return db.Model(&existing).Updates(map[string]any{
+		"street":               location.Street,
+		"street_from":          location.StreetFrom,
+		"street_to":            location.StreetTo,
+		"zone_type":            location.ZoneType,
+		"lot_codes":            location.LotCodes,
+		"geometry":             location.Geometry,
+		"geometry_approximate": location.GeometryApproximate,
+		"source_document":      location.SourceDocument,
+	}).Error
 }
 
-func defaultLocations() []models.ParkingLocation {
-	return append(legacyDefaultLocations(), newerDefaultLocations()...)
-}
-
-func legacyDefaultLocations() []models.ParkingLocation {
-	return []models.ParkingLocation{
-		{
-			Name: "Zmaj Jovina, Dunavska – Modene", Street: "Zmaj Jovina", StreetFrom: "Dunavska", StreetTo: "Modene", ZoneType: "EXTRA",
-			SourceDocument: "Illustrative development catalogue", Verified: false, Description: "Illustrative central street range for development; not an official parking boundary.", TimeZone: "Europe/Belgrade", Active: true, Currency: "RSD",
-			MinDurationMinutes: 30, MaxDurationMinutes: 120, MaxTotalDurationMinutes: 180, ExtensionAllowed: true, MaxExtensionCount: 2, ChargingStartMinute: minutes(7, 0), ChargingEndMinute: minutes(21, 0),
-			RateBands: []models.RateBand{{StartMinute: minutes(7, 0), EndMinute: minutes(19, 0), UnitMinutes: 60, AmountMinor: 12000, Currency: "RSD"}, {StartMinute: minutes(19, 0), EndMinute: minutes(21, 0), UnitMinutes: 60, AmountMinor: 6000, Currency: "RSD"}},
-		},
-		{
-			Name: "Kralja Aleksandra, Futoška – Bulevar oslobođenja", Street: "Kralja Aleksandra", StreetFrom: "Futoška", StreetTo: "Bulevar oslobođenja", ZoneType: "RED",
-			SourceDocument: "Illustrative development catalogue", Verified: false, Description: "Illustrative central street range for development; not an official parking boundary.", TimeZone: "Europe/Belgrade", Active: true, Currency: "RSD",
-			MinDurationMinutes: 60, MaxDurationMinutes: 180, MaxTotalDurationMinutes: 180, ExtensionAllowed: false, MaxExtensionCount: 0, ChargingStartMinute: minutes(8, 0), ChargingEndMinute: minutes(20, 0),
-			RateBands: []models.RateBand{{StartMinute: minutes(8, 0), EndMinute: minutes(20, 0), UnitMinutes: 60, AmountMinor: 6000, Currency: "RSD"}},
-		},
-		{
-			Name: "Bulevar oslobođenja, Futoški put – Maksima Gorkog", Street: "Bulevar oslobođenja", StreetFrom: "Futoški put", StreetTo: "Maksima Gorkog", ZoneType: "BLUE",
-			SourceDocument: "Illustrative development catalogue", Verified: false, Description: "Illustrative boulevard range for development; not an official parking boundary.", TimeZone: "Europe/Belgrade", Active: true, Currency: "RSD",
-			MinDurationMinutes: 60, MaxDurationMinutes: 480, MaxTotalDurationMinutes: 1440, ExtensionAllowed: true, MaxExtensionCount: 3, ChargingStartMinute: minutes(0, 0), ChargingEndMinute: minutes(24, 0),
-			RateBands: []models.RateBand{{StartMinute: minutes(0, 0), EndMinute: minutes(24, 0), UnitMinutes: 60, AmountMinor: 6000, Currency: "RSD"}},
-		},
-		{
-			Name: "Miše Dimitrijevića, Braće Ribnikar – Cara Dušana", Street: "Miše Dimitrijevića", StreetFrom: "Braće Ribnikar", StreetTo: "Cara Dušana", ZoneType: "WHITE",
-			SourceDocument: "Illustrative development catalogue", Verified: false, Description: "Illustrative residential street range for development; not an official parking boundary.", TimeZone: "Europe/Belgrade", Active: true, Currency: "RSD",
-			MinDurationMinutes: 60, MaxDurationMinutes: 240, MaxTotalDurationMinutes: 480, ExtensionAllowed: true, MaxExtensionCount: 1, ChargingStartMinute: minutes(8, 0), ChargingEndMinute: minutes(20, 0),
-			RateBands: []models.RateBand{{StartMinute: minutes(8, 0), EndMinute: minutes(20, 0), UnitMinutes: 60, AmountMinor: 6000, Currency: "RSD"}},
-		},
-		{
-			Name: "Ilije Ognjanovića – Modene do Ise Bajića", Street: "Ilije Ognjanovića", StreetFrom: "Modene", StreetTo: "Ise Bajića", ZoneType: "EXTRA",
-			SourceDocument: "Illustrative development catalogue", Verified: false, Description: "Illustrative central street range for development; not an official parking boundary.", TimeZone: "Europe/Belgrade", Active: true, Currency: "RSD",
-			MinDurationMinutes: 30, MaxDurationMinutes: 120, MaxTotalDurationMinutes: 180, ExtensionAllowed: true, MaxExtensionCount: 2, ChargingStartMinute: minutes(7, 0), ChargingEndMinute: minutes(21, 0),
-			RateBands: []models.RateBand{{StartMinute: minutes(7, 0), EndMinute: minutes(19, 0), UnitMinutes: 60, AmountMinor: 12000, Currency: "RSD"}, {StartMinute: minutes(19, 0), EndMinute: minutes(21, 0), UnitMinutes: 60, AmountMinor: 6000, Currency: "RSD"}},
-		},
+func officialLocations() ([]models.ParkingLocation, error) {
+	var collection sectionCollection
+	if err := json.Unmarshal(parkingSectionsGeoJSON, &collection); err != nil {
+		return nil, fmt.Errorf("read parking sections: %w", err)
 	}
-}
 
-func newerDefaultLocations() []models.ParkingLocation {
-	return []models.ParkingLocation{
-		{
-			Name:                    "Bulevar cara Lazara – Bulevar oslobođenja do Šekspirove",
-			Street:                  "Bulevar cara Lazara",
-			StreetFrom:              "Bulevar oslobođenja",
-			StreetTo:                "Šekspirova",
-			ZoneType:                "EXTRA",
-			SourceDocument:          "Illustrative development catalogue",
-			Verified:                false,
-			Description:             "Illustrative boulevard segment for development; not an official parking boundary.",
+	sourceDocument := "JKP Parking servis Novi Sad zone lists (parkingns.rs), imported " + collection.Imported
+	locations := make([]models.ParkingLocation, 0, len(collection.Features))
+	for _, feature := range collection.Features {
+		properties := feature.Properties
+		rule, found := zoneRules[properties.Zone]
+		if !found {
+			return nil, fmt.Errorf("parking section %q has unknown zone %q", properties.Name, properties.Zone)
+		}
+
+		geometry := ""
+		if string(feature.Geometry) != "null" {
+			geometry = string(feature.Geometry)
+		}
+
+		locations = append(locations, models.ParkingLocation{
+			Name:                    properties.Name,
+			Street:                  properties.Street,
+			StreetFrom:              properties.From,
+			StreetTo:                properties.To,
+			ZoneType:                properties.Zone,
+			LotCodes:                strings.Join(properties.LotCodes, ","),
+			Geometry:                geometry,
+			GeometryApproximate:     properties.Approximate,
+			SourceDocument:          sourceDocument,
+			Verified:                true,
+			Description:             properties.Detail,
 			TimeZone:                "Europe/Belgrade",
 			Active:                  true,
 			Currency:                "RSD",
-			MinDurationMinutes:      30,
-			MaxDurationMinutes:      180,
-			MaxTotalDurationMinutes: 360,
-			ExtensionAllowed:        true,
-			MaxExtensionCount:       2,
-			ChargingStartMinute:     minutes(0, 0),
-			ChargingEndMinute:       minutes(24, 0),
+			MinDurationMinutes:      rule.minDurationMinutes,
+			MaxDurationMinutes:      rule.maxDurationMinutes,
+			MaxTotalDurationMinutes: rule.maxTotalDurationMinutes,
+			ExtensionAllowed:        rule.maxExtensionCount > 0,
+			MaxExtensionCount:       rule.maxExtensionCount,
+			ChargingStartMinute:     minutes(7, 0),
+			ChargingEndMinute:       minutes(21, 0),
 			RateBands: []models.RateBand{
-				{StartMinute: minutes(0, 0), EndMinute: minutes(24, 0), UnitMinutes: 60, AmountMinor: 12000, Currency: "RSD"},
+				{StartMinute: minutes(7, 0), EndMinute: minutes(21, 0), UnitMinutes: 60, AmountMinor: rule.hourlyPriceMinor, Currency: "RSD"},
 			},
-		},
-		{
-			Name:                    "Bulevar Evrope – Bulevar patrijarha Pavla do Futoškog puta",
-			Street:                  "Bulevar Evrope",
-			StreetFrom:              "Bulevar patrijarha Pavla",
-			StreetTo:                "Futoški put",
-			ZoneType:                "BLUE",
-			SourceDocument:          "Illustrative development catalogue",
-			Verified:                false,
-			Description:             "Illustrative boulevard segment for development; not an official parking boundary.",
-			TimeZone:                "Europe/Belgrade",
-			Active:                  true,
-			Currency:                "RSD",
-			MinDurationMinutes:      60,
-			MaxDurationMinutes:      240,
-			MaxTotalDurationMinutes: 480,
-			ExtensionAllowed:        true,
-			MaxExtensionCount:       2,
-			ChargingStartMinute:     minutes(0, 0),
-			ChargingEndMinute:       minutes(24, 0),
-			RateBands: []models.RateBand{
-				{StartMinute: minutes(0, 0), EndMinute: minutes(24, 0), UnitMinutes: 60, AmountMinor: 6000, Currency: "RSD"},
-			},
-		},
-		{
-			Name:                    "Bulevar patrijarha Pavla – Bulevar cara Lazara do Futoškog puta",
-			Street:                  "Bulevar patrijarha Pavla",
-			StreetFrom:              "Bulevar cara Lazara",
-			StreetTo:                "Futoški put",
-			ZoneType:                "RED",
-			SourceDocument:          "Illustrative development catalogue",
-			Verified:                false,
-			Description:             "Illustrative boulevard segment for development; not an official parking boundary.",
-			TimeZone:                "Europe/Belgrade",
-			Active:                  true,
-			Currency:                "RSD",
-			MinDurationMinutes:      60,
-			MaxDurationMinutes:      480,
-			MaxTotalDurationMinutes: 1440,
-			ExtensionAllowed:        true,
-			MaxExtensionCount:       3,
-			ChargingStartMinute:     minutes(0, 0),
-			ChargingEndMinute:       minutes(24, 0),
-			RateBands: []models.RateBand{
-				{StartMinute: minutes(0, 0), EndMinute: minutes(24, 0), UnitMinutes: 60, AmountMinor: 6000, Currency: "RSD"},
-			},
-		},
-		{
-			Name:                    "Narodnog fronta – Bulevar oslobođenja do Šekspirove",
-			Street:                  "Narodnog fronta",
-			StreetFrom:              "Bulevar oslobođenja",
-			StreetTo:                "Šekspirova",
-			ZoneType:                "RED",
-			SourceDocument:          "Illustrative development catalogue",
-			Verified:                false,
-			Description:             "Illustrative boulevard segment for development; not an official parking boundary.",
-			TimeZone:                "Europe/Belgrade",
-			Active:                  true,
-			Currency:                "RSD",
-			MinDurationMinutes:      60,
-			MaxDurationMinutes:      240,
-			MaxTotalDurationMinutes: 480,
-			ExtensionAllowed:        true,
-			MaxExtensionCount:       1,
-			ChargingStartMinute:     minutes(0, 0),
-			ChargingEndMinute:       minutes(24, 0),
-			RateBands: []models.RateBand{
-				{StartMinute: minutes(0, 0), EndMinute: minutes(24, 0), UnitMinutes: 60, AmountMinor: 6000, Currency: "RSD"},
-			},
-		},
-		{
-			Name:                    "Beogradski kej – Marka Miljanova do Bulevara despota Stefana",
-			Street:                  "Beogradski kej",
-			StreetFrom:              "Marka Miljanova",
-			StreetTo:                "Bulevar despota Stefana",
-			ZoneType:                "WHITE",
-			SourceDocument:          "Illustrative development catalogue",
-			Verified:                false,
-			Description:             "Illustrative quay segment for development; not an official parking boundary.",
-			TimeZone:                "Europe/Belgrade",
-			Active:                  true,
-			Currency:                "RSD",
-			MinDurationMinutes:      30,
-			MaxDurationMinutes:      240,
-			MaxTotalDurationMinutes: 480,
-			ExtensionAllowed:        true,
-			MaxExtensionCount:       2,
-			ChargingStartMinute:     minutes(0, 0),
-			ChargingEndMinute:       minutes(24, 0),
-			RateBands: []models.RateBand{
-				{StartMinute: minutes(0, 0), EndMinute: minutes(24, 0), UnitMinutes: 60, AmountMinor: 6000, Currency: "RSD"},
-			},
-		},
+		})
 	}
+	return locations, nil
 }
 
 func minutes(hour int, minute int) int {

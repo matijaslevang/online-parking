@@ -1,22 +1,25 @@
-import { primaryButtonClass } from '../components/ui'
+import { cardClass, primaryButtonClass } from '../components/ui'
 
 export type PaymentResult = 'success' | 'failed' | 'error'
 
-const resultTexts: Record<PaymentResult, { title: string; message: string; tone: string }> = {
+const resultTexts: Record<PaymentResult, { title: string; message: string; icon: string; iconTone: string }> = {
   success: {
     title: 'Payment successful',
     message: 'Your parking becomes active as soon as the payment service confirms the payment. This usually takes a few seconds.',
-    tone: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+    icon: '✓',
+    iconTone: 'bg-emerald-50 text-emerald-600 ring-emerald-200',
   },
   failed: {
     title: 'Payment failed',
     message: 'The payment was declined, cancelled or expired. You were not charged and your parking was not changed.',
-    tone: 'border-red-200 bg-red-50 text-red-900',
+    icon: '✕',
+    iconTone: 'bg-red-50 text-red-600 ring-red-200',
   },
   error: {
     title: 'Payment error',
     message: 'Something went wrong during the payment. Check your active parking and history before trying again.',
-    tone: 'border-amber-200 bg-amber-50 text-amber-900',
+    icon: '!',
+    iconTone: 'bg-amber-50 text-amber-600 ring-amber-200',
   },
 }
 
@@ -28,10 +31,13 @@ type PaymentResultPageProps = {
 export function PaymentResultPage({ result, onContinue }: PaymentResultPageProps) {
   const text = resultTexts[result]
   return (
-    <section className={`mx-auto max-w-lg rounded border p-6 ${text.tone}`}>
-      <h2 className="text-xl font-semibold">{text.title}</h2>
-      <p className="mt-2 text-sm">{text.message}</p>
-      <button type="button" onClick={onContinue} className={`mt-5 ${primaryButtonClass}`}>
+    <section className={`mx-auto mt-8 max-w-md p-8 text-center ${cardClass}`}>
+      <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full text-2xl font-semibold ring-1 ${text.iconTone}`}>
+        {text.icon}
+      </div>
+      <h1 className="mt-4 text-xl font-semibold text-slate-900">{text.title}</h1>
+      <p className="mt-2 text-sm text-slate-500">{text.message}</p>
+      <button type="button" onClick={onContinue} className={`mt-6 ${primaryButtonClass}`}>
         Go to active parking
       </button>
     </section>

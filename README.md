@@ -136,17 +136,9 @@ npm run dev
 
 Mobile app (phone with Expo Go on the same Wi-Fi as the computer):
 
-1. Find the computer's LAN IP (macOS: `ipconfig getifaddr en0`).
-2. In the root `.env`, set `BANK_MOBILE_KEYCLOAK_ISSUER_URL=http://<LAN IP>:8180/realms/bank` and restart the bank
-   (`docker compose up -d bank`).
-3. Copy `apps/bank-mobile/.env.example` to `.env` and put the LAN IP in both addresses.
-4. Start the app and scan the QR code from the terminal with Expo Go:
-
-```sh
-cd apps/bank-mobile
-npm install
-npx expo start --offline
-```
+1. Run `make up`. It writes the computer's current LAN IP into `.env` and `apps/bank-mobile/.env`
+   (`scripts/set-lan-ip.sh`), starts Docker and then the Expo dev server.
+2. Scan the QR code from the terminal with Expo Go.
 
 Log in as `customer1` or `customer2`. The phone reaches Keycloak on port 8180 and the bank on port 8083 over plain
-HTTP, which is for local development only. When the Wi-Fi network changes, update the LAN IP in both `.env` files.
+HTTP, which is for local development only. After changing networks, run `make up` again.

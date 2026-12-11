@@ -50,7 +50,9 @@ type setClientActiveRequest struct {
 
 const listClientsColumns = `clients.*,
 	(SELECT COUNT(*) FROM client_payment_methods
-	 WHERE client_payment_methods.client_id = clients.id AND client_payment_methods.active = true) AS active_method_count`
+	 JOIN payment_methods ON payment_methods.id = client_payment_methods.payment_method_id
+	 WHERE client_payment_methods.client_id = clients.id AND client_payment_methods.active = true
+	   AND payment_methods.active = true) AS active_method_count`
 
 func (h ClientHandler) List(w http.ResponseWriter, r *http.Request) {
 	clients := []clientListItem{}

@@ -21,15 +21,25 @@ export type RateBand = {
   currency: string
 }
 
+export type ZoneType = 'WHITE' | 'BLUE' | 'RED' | 'EXTRA'
+
+// GeoJSON geometry with [longitude, latitude] coordinates: the street section, or a point for a plateau.
+export type SectionGeometry =
+  | { type: 'MultiLineString'; coordinates: [number, number][][] }
+  | { type: 'Point'; coordinates: [number, number] }
+
 export type ParkingLocation = {
   id: number
   name: string
-	 street: string
-	 streetFrom: string
-	 streetTo: string
-	 zoneType: 'WHITE' | 'BLUE' | 'RED' | 'EXTRA'
-	 sourceDocument: string
-	 verified: boolean
+  street: string
+  streetFrom: string
+  streetTo: string
+  zoneType: ZoneType
+  lotCodes: string[]
+  geometry: SectionGeometry | null
+  geometryApproximate: boolean
+  sourceDocument: string
+  verified: boolean
   description: string
   timeZone: string
   currency: string
@@ -43,9 +53,10 @@ export type ParkingLocation = {
   rateBands: RateBand[]
 }
 
-export type MapSegment = {
-  start: { latitude: number; longitude: number }
-  end: { latitude: number; longitude: number }
+export type AddressLookup = {
+  displayName: string
+  point: { latitude: number; longitude: number }
+  matches: { parkingLocationId: number; distanceMeters: number }[]
 }
 
 export type ActiveSession = {

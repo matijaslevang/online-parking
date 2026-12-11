@@ -29,6 +29,7 @@ const (
 // Plugins receive plain structs so they do not depend on database models.
 type PaymentPlugin interface {
 	MethodCode() string
+	DisplayName() string
 	Init(ctx context.Context, request InitRequest) (InitResult, error)
 	CheckStatus(ctx context.Context, request StatusRequest) (StatusResult, error)
 	RefundType() string

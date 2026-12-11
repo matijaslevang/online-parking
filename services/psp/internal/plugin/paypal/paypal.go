@@ -76,6 +76,10 @@ func (p *Plugin) MethodCode() string {
 	return "PAYPAL"
 }
 
+func (p *Plugin) DisplayName() string {
+	return "PayPal"
+}
+
 func (p *Plugin) RefundType() string {
 	return plugin.RefundTypeReversal
 }

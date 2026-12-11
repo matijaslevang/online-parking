@@ -32,10 +32,6 @@ func main() {
 		log.Fatalf("migrate database: %v", err)
 	}
 
-	if err := database.SeedPaymentMethods(db); err != nil {
-		log.Fatalf("seed payment methods: %v", err)
-	}
-
 	registry := plugin.NewRegistry()
 	if cfg.PayPalClientID != "" && cfg.PayPalClientSecret != "" {
 		if err := registry.Register(paypal.New(cfg.PayPalClientID, cfg.PayPalClientSecret, cfg.PayPalBaseURL)); err != nil {
@@ -46,14 +42,18 @@ func main() {
 	}
 
 	if cfg.BankSecret != "" {
-		if err := registry.Register(bank.New("CARD", cfg.BankURL, cfg.BankSecret)); err != nil {
+		if err := registry.Register(bank.New("CARD", "Card", cfg.BankURL, cfg.BankSecret)); err != nil {
 			log.Fatalf("register card plugin: %v", err)
 		}
-		if err := registry.Register(bank.New("QR", cfg.BankURL, cfg.BankSecret)); err != nil {
+		if err := registry.Register(bank.New("QR", "QR code (IPS)", cfg.BankURL, cfg.BankSecret)); err != nil {
 			log.Fatalf("register QR plugin: %v", err)
 		}
 	} else {
 		log.Printf("BANK_HMAC_SECRET is empty, CARD and QR methods are disabled")
+	}
+
+	if err := database.SyncPaymentMethods(db, registry); err != nil {
+		log.Fatalf("sync payment methods: %v", err)
 	}
 
 	statusPoller := poller.Poller{DB: db, Registry: registry}

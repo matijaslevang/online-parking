@@ -301,6 +301,10 @@ func formatInstant(value time.Time) string {
 	return value.UTC().Format("2006-01-02T15:04:05Z")
 }
 
+// streetRange describes where a section is. Whole streets and plateaus have no cross streets.
 func streetRange(street, from, to string) string {
+	if from == "" || to == "" {
+		return street
+	}
 	return fmt.Sprintf("%s, %s – %s", street, from, to)
 }
