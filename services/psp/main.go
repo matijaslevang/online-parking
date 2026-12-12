@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"time"
 
 	"psp/internal/api"
 	"psp/internal/auth"
@@ -23,13 +24,9 @@ func main() {
 		log.Fatalf("load config: %v", err)
 	}
 
-	db, err := database.Connect(cfg.DatabaseURL)
+	db, err := database.Connect(cfg.DatabaseURL, cfg.DBMaxOpenConnections)
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
-	}
-
-	if err := database.Migrate(db); err != nil {
-		log.Fatalf("migrate database: %v", err)
 	}
 
 	registry := plugin.NewRegistry()
@@ -52,8 +49,15 @@ func main() {
 		log.Printf("BANK_HMAC_SECRET is empty, CARD and QR methods are disabled")
 	}
 
-	if err := database.SyncPaymentMethods(db, registry); err != nil {
-		log.Fatalf("sync payment methods: %v", err)
+	// Instances that start together prepare the database one after another.
+	err = database.WithStartupLock(db, func() error {
+		if err := database.Migrate(db); err != nil {
+			return err
+		}
+		return database.SyncPaymentMethods(db, registry)
+	})
+	if err != nil {
+		log.Fatalf("prepare database: %v", err)
 	}
 
 	statusPoller := poller.Poller{DB: db, Registry: registry}
@@ -66,8 +70,14 @@ func main() {
 	keycloakAdmin := keycloak.NewAdminClient(cfg.KeycloakURL, cfg.KeycloakRealm, cfg.KeycloakClientID, cfg.KeycloakClientSecret)
 	router := api.NewRouter(db, authenticator, keycloakAdmin, registry, cfg.PublicURL, cfg.CallbackEncryptionKey, cfg.BankSecret)
 
+	server := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	log.Printf("psp service listening on :%s", cfg.Port)
-	if err := http.ListenAndServe(":"+cfg.Port, router); err != nil {
+	if err := server.ListenAndServe(); err != nil {
 		log.Fatalf("server stopped: %v", err)
 	}
 }

@@ -20,6 +20,8 @@ services:
 
   postgres:
     image: postgres:17-alpine
+    # Several PSP replicas, the bank, the parking and Keycloak share this server.
+    command: postgres -c max_connections=300
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
@@ -106,8 +108,9 @@ services:
 
   psp:
     build: ./services/psp
+    # Replicas have no fixed name or host port, so Traefik sends requests to all of them.
     deploy:
-      replicas: 1
+      replicas: 2
     environment:
       PORT: "8080"
       PSP_PUBLIC_URL: https://psp.localhost
@@ -118,6 +121,8 @@ services:
       # Shared with the bank. The PSP signs every bank request with it.
       BANK_HMAC_SECRET: ${BANK_PSP_HMAC_SECRET:?set in .env}
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/psp?sslmode=disable
+      # Per replica. All replicas together must stay below max_connections of Postgres.
+      DB_MAX_OPEN_CONNS: "25"
       KEYCLOAK_ISSUER_URL: https://auth.localhost/realms/psp
       # auth.localhost is not reachable inside containers, so signing keys are fetched from Keycloak directly.
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/psp/protocol/openid-connect/certs
@@ -148,7 +153,15 @@ services:
       - traefik.http.routers.psp-api.rule=Host(`psp.localhost`) && PathPrefix(`/api`)
       - traefik.http.routers.psp-api.entrypoints=websecure
       - traefik.http.routers.psp-api.tls=true
+      - traefik.http.routers.psp-api.middlewares=psp-retry
       - traefik.http.services.psp-api.loadbalancer.server.port=8080
+      # A failed replica is removed from the rotation within a few seconds.
+      - traefik.http.services.psp-api.loadbalancer.healthcheck.path=/api/health
+      - traefik.http.services.psp-api.loadbalancer.healthcheck.interval=5s
+      - traefik.http.services.psp-api.loadbalancer.healthcheck.timeout=2s
+      # Repeats a request only when no replica answered (for example one just stopped). PSP endpoints are idempotent.
+      - traefik.http.middlewares.psp-retry.retry.attempts=3
+      - traefik.http.middlewares.psp-retry.retry.initialinterval=100ms
 
   bank:
     build: ./services/bank

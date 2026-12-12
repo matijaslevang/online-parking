@@ -1,14 +1,46 @@
 package database
 
 import (
+	"time"
+
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
 	"psp/internal/models"
 )
 
-func Connect(databaseURL string) (*gorm.DB, error) {
-	return gorm.Open(postgres.Open(databaseURL), &gorm.Config{})
+// Any number that every PSP instance uses, so only one of them prepares the database at a time.
+const startupLockKey = 727001
+
+const connectionMaxLifetime = 30 * time.Minute
+
+// Connect limits the pool, because every PSP instance has its own pool and Postgres has a fixed number of connections.
+func Connect(databaseURL string, maxOpenConnections int) (*gorm.DB, error) {
+	db, err := gorm.Open(postgres.Open(databaseURL), &gorm.Config{})
+	if err != nil {
+		return nil, err
+	}
+
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	sqlDB.SetMaxOpenConns(maxOpenConnections)
+	sqlDB.SetMaxIdleConns(maxOpenConnections)
+	sqlDB.SetConnMaxLifetime(connectionMaxLifetime)
+	return db, nil
+}
+
+// WithStartupLock runs fn while holding a database-wide lock. PSP instances that start together
+// wait for each other, so migrations and seeding never run in parallel.
+func WithStartupLock(db *gorm.DB, fn func() error) error {
+	return db.Connection(func(conn *gorm.DB) error {
+		if err := conn.Exec("SELECT pg_advisory_lock(?)", startupLockKey).Error; err != nil {
+			return err
+		}
+		defer conn.Exec("SELECT pg_advisory_unlock(?)", startupLockKey)
+		return fn()
+	})
 }
 
 func Migrate(db *gorm.DB) error {

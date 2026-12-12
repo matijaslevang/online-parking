@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -34,6 +35,9 @@ type Config struct {
 
 	// 32-byte AES key (64 hex characters) that protects the callback secrets of clients.
 	CallbackEncryptionKey []byte
+
+	// Open database connections per PSP instance. All instances together must stay below max_connections of Postgres.
+	DBMaxOpenConnections int
 }
 
 func Load() (Config, error) {
@@ -92,6 +96,11 @@ func Load() (Config, error) {
 		return Config{}, errors.New("CALLBACK_ENCRYPTION_KEY is required and must be 64 hex characters")
 	}
 	cfg.CallbackEncryptionKey = key
+
+	cfg.DBMaxOpenConnections, err = strconv.Atoi(getEnv("DB_MAX_OPEN_CONNS", "25"))
+	if err != nil || cfg.DBMaxOpenConnections < 2 {
+		return Config{}, errors.New("DB_MAX_OPEN_CONNS must be a number of at least 2")
+	}
 
 	return cfg, nil
 }
