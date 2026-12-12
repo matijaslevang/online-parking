@@ -146,6 +146,8 @@ func (p Poller) checkAttempt(ctx context.Context, tx *gorm.DB, attempt models.Pa
 			Status:            finalized.Status,
 			ExternalReference: finalized.ExternalReference,
 			FailureReason:     finalized.FailureReason,
+			ChargedAmount:     finalized.ChargedAmount,
+			ChargedCurrency:   finalized.ChargedCurrency,
 		}
 	}
 
@@ -159,6 +161,9 @@ func (p Poller) checkAttempt(ctx context.Context, tx *gorm.DB, attempt models.Pa
 	case result.Status == plugin.AttemptFailed:
 		payment.FinishAttempt(tx, attempt.ID, plugin.AttemptFailed, result.ExternalReference, result.FailureReason)
 		payment.MoveTransaction(p.DB, transaction.ID, models.TransactionFailed, pollerSource)
+		if result.ChargedAmount != "" {
+			payment.RefundWrongCharge(tx, attempt.ID, result.ExternalReference, paymentPlugin.RefundType(), result.ChargedAmount, result.ChargedCurrency)
+		}
 	case result.Status == plugin.AttemptExpired:
 		payment.FinishAttempt(tx, attempt.ID, plugin.AttemptExpired, "", result.FailureReason)
 		payment.MoveTransaction(p.DB, transaction.ID, models.TransactionExpired, pollerSource)

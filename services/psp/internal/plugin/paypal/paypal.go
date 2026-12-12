@@ -201,7 +201,13 @@ func (p *Plugin) CheckStatus(ctx context.Context, request plugin.StatusRequest) 
 			return plugin.StatusResult{}, fmt.Errorf("paypal get order: %w", err)
 		}
 		result := checkCapture(firstCapture, request.Amount, request.Currency)
-		return plugin.StatusResult{Status: result.Status, ExternalReference: result.ExternalReference, FailureReason: result.FailureReason}, nil
+		return plugin.StatusResult{
+			Status:            result.Status,
+			ExternalReference: result.ExternalReference,
+			FailureReason:     result.FailureReason,
+			ChargedAmount:     result.ChargedAmount,
+			ChargedCurrency:   result.ChargedCurrency,
+		}, nil
 	case "APPROVED":
 		return plugin.StatusResult{Status: plugin.AttemptPending, ReadyToFinalize: true}, nil
 	case "VOIDED":
@@ -330,12 +336,19 @@ func parseFirstCapture(responseBody []byte) (capture, error) {
 }
 
 // checkCapture turns a PayPal capture into a result and rejects a wrong amount or currency.
+// For a wrong amount the money was already taken, so the charged amount is returned and the PSP refunds it.
 func checkCapture(charged capture, expectedAmount string, expectedCurrency string) plugin.FinalizeResult {
 	switch charged.Status {
 	case "COMPLETED":
 		if !sameAmount(charged.Amount.Value, expectedAmount) || charged.Amount.CurrencyCode != expectedCurrency {
 			reason := fmt.Sprintf("captured %s %s, expected %s %s", charged.Amount.Value, charged.Amount.CurrencyCode, expectedAmount, expectedCurrency)
-			return plugin.FinalizeResult{Status: plugin.AttemptFailed, ExternalReference: charged.ID, FailureReason: reason}
+			return plugin.FinalizeResult{
+				Status:            plugin.AttemptFailed,
+				ExternalReference: charged.ID,
+				FailureReason:     reason,
+				ChargedAmount:     charged.Amount.Value,
+				ChargedCurrency:   charged.Amount.CurrencyCode,
+			}
 		}
 		return plugin.FinalizeResult{Status: plugin.AttemptSuccess, ExternalReference: charged.ID}
 	case "DECLINED", "FAILED":

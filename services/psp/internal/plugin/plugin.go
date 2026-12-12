@@ -78,11 +78,15 @@ type StatusRequest struct {
 
 // StatusResult.Status is AttemptSuccess, AttemptFailed, AttemptExpired or AttemptPending (not final yet).
 // ReadyToFinalize means the customer approved the payment but it was not completed yet (see Finalizer).
+// ChargedAmount and ChargedCurrency are set only when money was taken but it is not the expected payment
+// (for example a wrong amount). The PSP then refunds exactly that money.
 type StatusResult struct {
 	Status            string
 	ExternalReference string
 	FailureReason     string
 	ReadyToFinalize   bool
+	ChargedAmount     string
+	ChargedCurrency   string
 }
 
 // FinalizeRequest carries the expected amount and currency, so the plugin can check what was really charged.
@@ -95,10 +99,13 @@ type FinalizeRequest struct {
 
 // FinalizeResult.Status is AttemptSuccess, AttemptFailed or AttemptPending (not final yet).
 // ExternalReference is the provider's payment id (for example the PayPal capture id).
+// ChargedAmount and ChargedCurrency are set only when money was taken but it is not the expected payment.
 type FinalizeResult struct {
 	Status            string
 	ExternalReference string
 	FailureReason     string
+	ChargedAmount     string
+	ChargedCurrency   string
 }
 
 // RefundRequest refunds the whole payment. RefundID is stable for one refund, so plugins use it to make

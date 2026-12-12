@@ -93,6 +93,9 @@ func (h PayReturnHandler) Return(w http.ResponseWriter, r *http.Request) {
 		log.Printf("attempt %s failed: %s", attempt.ID, result.FailureReason)
 		payment.FinishAttempt(h.DB, attempt.ID, plugin.AttemptFailed, result.ExternalReference, result.FailureReason)
 		payment.MoveTransaction(h.DB, transaction.ID, models.TransactionFailed, "paypal-return")
+		if result.ChargedAmount != "" {
+			payment.RefundWrongCharge(h.DB, attempt.ID, result.ExternalReference, paymentPlugin.RefundType(), result.ChargedAmount, result.ChargedCurrency)
+		}
 	default:
 		log.Printf("attempt %s is not final yet, keeping it pending", attempt.ID)
 	}

@@ -7,6 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"psp/internal/audit"
 	"psp/internal/models"
 	"psp/internal/plugin"
 	"psp/internal/transition"
@@ -76,16 +77,31 @@ func (p Processor) saveResult(record models.RefundRecord, result plugin.RefundRe
 			if update.Error != nil {
 				return update.Error
 			}
-			if update.RowsAffected == 0 || record.Unbooked {
+			if update.RowsAffected == 0 {
+				return nil
+			}
+
+			err := audit.Record(tx, refundEvent(record, audit.EventRefundCompleted, audit.OutcomeSuccess, "refund "+record.ID))
+			if err != nil {
+				return err
+			}
+			if record.Unbooked {
 				return nil
 			}
 			return transition.Apply(tx, record.TransactionID, models.TransactionRefunded, refundSource)
 		})
 	case plugin.RefundFailed:
 		log.Printf("refund %s of transaction %s failed: %s", record.ID, record.TransactionID, result.FailureReason)
-		return p.DB.Model(&models.RefundRecord{}).
-			Where("id = ? AND status = ?", record.ID, plugin.RefundPending).
-			Updates(map[string]any{"status": plugin.RefundFailed, "failure_reason": result.FailureReason}).Error
+		return p.DB.Transaction(func(tx *gorm.DB) error {
+			update := tx.Model(&models.RefundRecord{}).
+				Where("id = ? AND status = ?", record.ID, plugin.RefundPending).
+				Updates(map[string]any{"status": plugin.RefundFailed, "failure_reason": result.FailureReason})
+			if update.Error != nil || update.RowsAffected == 0 {
+				return update.Error
+			}
+			details := "refund " + record.ID + ": " + result.FailureReason
+			return audit.Record(tx, refundEvent(record, audit.EventRefundFailed, audit.OutcomeFailure, details))
+		})
 	default:
 		if reference == "" {
 			return nil
@@ -93,5 +109,17 @@ func (p Processor) saveResult(record models.RefundRecord, result plugin.RefundRe
 		return p.DB.Model(&models.RefundRecord{}).
 			Where("id = ? AND status = ?", record.ID, plugin.RefundPending).
 			Update("external_reference", reference).Error
+	}
+}
+
+func refundEvent(record models.RefundRecord, eventType string, outcome string, details string) models.AuditEvent {
+	return models.AuditEvent{
+		EventType:  eventType,
+		ActorType:  audit.ActorSystem,
+		ActorID:    refundSource,
+		EntityType: audit.EntityTransaction,
+		EntityID:   record.TransactionID,
+		Outcome:    outcome,
+		Details:    details,
 	}
 }

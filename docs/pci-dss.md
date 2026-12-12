@@ -53,6 +53,7 @@ Requirement numbers must match the official PCI DSS v4.0.1 document. Check each 
 | 10.2.2 | Every PSP callback is recorded in the parking audit log with the actor (`psp`), event type (status), time, affected order and merchant order id. Callbacks with an invalid signature are logged with their origin. | Done |
 | 10.2.2 | Merchant registration records which super admin created the merchant (in the PSP database and log), because Keycloak only sees the PSP service account. | Done |
 | 10.2.2 | Every QR payment stores the payer account, global transaction id and time in the bank database and is logged with the Keycloak username. Failed attempts (insufficient funds) are logged too. | Done |
+| 10.2.2 | Refunds are recorded in `audit_events`: completed (`REFUND_COMPLETED`), failed (`REFUND_FAILED`) and automatic refunds of payments the PSP could not book or that were charged with a wrong amount (`UNBOOKED_REFUND_CREATED`). The refund result is written in the same database transaction as the refund record. | Done |
 | 10.3.2 | `audit_events` is append-only: a database trigger rejects every UPDATE and DELETE. This protects the log from application bugs and SQL injection. It does not protect from someone with database owner rights. | Done |
 | 10.3.3 | Backup of audit logs to a separate system. | Planned |
 | 10.5.1 | Keycloak events are kept for 12 months. | Done |
