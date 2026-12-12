@@ -51,6 +51,12 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, keycloakAdmin *ke
 	mux.Handle("POST /api/my/api-key", authenticator.RequireUser(regenerateKeyHandler))
 	mux.Handle("POST /api/my/callback-secret", authenticator.RequireUser(regenerateSecretHandler))
 
+	myTransactionHandler := MyTransactionHandler{DB: db}
+	listMyTransactionsHandler := auth.RequireAnyRole(http.HandlerFunc(myTransactionHandler.List), "merchant")
+	myTransactionHistoryHandler := auth.RequireAnyRole(http.HandlerFunc(myTransactionHandler.History), "merchant")
+	mux.Handle("GET /api/my/transactions", authenticator.RequireUser(listMyTransactionsHandler))
+	mux.Handle("GET /api/my/transactions/{id}/history", authenticator.RequireUser(myTransactionHistoryHandler))
+
 	transactionHandler := TransactionHandler{DB: db, PublicURL: publicURL}
 	mux.Handle("POST /api/transactions", RequireMerchantApiKey(db, http.HandlerFunc(transactionHandler.Create)))
 	mux.Handle("GET /api/transactions", RequireMerchantApiKey(db, http.HandlerFunc(transactionHandler.FindByMerchantOrderID)))

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from 'react-oidc-context'
 import { apiFetch } from './api/apiFetch'
+import { AuditPage } from './audit/AuditPage'
 import { ClientsPage } from './clients/ClientsPage'
 import { Logo } from './components/Logo'
 import { PaymentMethodsPage } from './payment-methods/PaymentMethodsPage'
 import { SupportedPaymentMethodsPage } from './payment-methods/SupportedPaymentMethodsPage'
 import { ClientPortalPage } from './portal/ClientPortalPage'
+import { TransactionsPage } from './transactions/TransactionsPage'
 
 type CurrentUser = {
   id: string
@@ -15,7 +17,7 @@ type CurrentUser = {
   roles: string[]
 }
 
-type PageId = 'clients' | 'supported-payment-methods' | 'portal' | 'payment-methods'
+type PageId = 'clients' | 'supported-payment-methods' | 'audit' | 'portal' | 'payment-methods' | 'transactions'
 
 type NavigationItem = {
   id: PageId
@@ -25,11 +27,13 @@ type NavigationItem = {
 const superAdminNavigation: NavigationItem[] = [
   { id: 'clients', label: 'Clients' },
   { id: 'supported-payment-methods', label: 'Payment methods' },
+  { id: 'audit', label: 'Audit log' },
 ]
 
 const merchantNavigation: NavigationItem[] = [
   { id: 'portal', label: 'Integration' },
   { id: 'payment-methods', label: 'Payment methods' },
+  { id: 'transactions', label: 'Transactions' },
 ]
 
 function App() {
@@ -87,12 +91,14 @@ function App() {
       </aside>
 
       <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-5xl px-8 py-8">
+        <div className="mx-auto max-w-6xl px-8 py-8">
           {errorMessage && <p className="mb-4 text-sm text-red-600">{errorMessage}</p>}
           {currentPage === 'clients' && <ClientsPage />}
           {currentPage === 'supported-payment-methods' && <SupportedPaymentMethodsPage />}
+          {currentPage === 'audit' && <AuditPage />}
           {currentPage === 'portal' && <ClientPortalPage />}
           {currentPage === 'payment-methods' && <PaymentMethodsPage />}
+          {currentPage === 'transactions' && <TransactionsPage />}
         </div>
       </main>
     </div>
