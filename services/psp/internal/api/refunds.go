@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"psp/internal/audit"
 	"psp/internal/models"
 	"psp/internal/plugin"
 	"psp/internal/refund"
@@ -58,6 +59,15 @@ func (h RefundHandler) Refund(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if refundID != "" {
+		audit.Log(h.DB, models.AuditEvent{
+			EventType:  audit.EventRefundRequested,
+			ActorType:  audit.ActorMerchant,
+			ActorID:    client.MerchantID,
+			EntityType: audit.EntityTransaction,
+			EntityID:   transactionID,
+			Origin:     audit.Origin(r),
+			Details:    "refund " + refundID,
+		})
 		h.process(r.Context(), refundID)
 	}
 

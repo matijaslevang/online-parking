@@ -10,6 +10,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"psp/internal/audit"
 	"psp/internal/models"
 	"psp/internal/payment"
 	"psp/internal/plugin"
@@ -40,6 +41,16 @@ func (h BankNotificationHandler) Receive(w http.ResponseWriter, r *http.Request)
 	err = bank.VerifySignature(h.Secret, r.Header.Get("X-Bank-Timestamp"), body, r.Header.Get("X-Bank-Signature"), time.Now())
 	if err != nil {
 		log.Printf("bank notification rejected: invalid signature from %s", r.RemoteAddr)
+		audit.Log(h.DB, models.AuditEvent{
+			EventType:  audit.EventBankNotificationRejected,
+			ActorType:  audit.ActorUnknown,
+			ActorID:    "bank-notification",
+			EntityType: audit.EntityAttempt,
+			EntityID:   "-",
+			Outcome:    audit.OutcomeFailure,
+			Origin:     audit.Origin(r),
+			Details:    "invalid signature",
+		})
 		writeError(w, http.StatusUnauthorized, "invalid signature")
 		return
 	}
@@ -88,5 +99,14 @@ func (h BankNotificationHandler) Receive(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	log.Printf("bank notification: attempt %s is %s", attempt.ID, result.Status)
+	audit.Log(h.DB, models.AuditEvent{
+		EventType:  audit.EventBankNotificationReceived,
+		ActorType:  audit.ActorBank,
+		ActorID:    "bank",
+		EntityType: audit.EntityAttempt,
+		EntityID:   attempt.ID,
+		Origin:     audit.Origin(r),
+		Details:    result.Status,
+	})
 	w.WriteHeader(http.StatusNoContent)
 }

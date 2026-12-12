@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"psp/internal/audit"
 	"psp/internal/models"
 )
 
@@ -24,7 +25,7 @@ var callbackStatuses = map[string]bool{
 	models.TransactionRefunded: true,
 }
 
-// Apply moves a transaction to a new status and writes the history row in the same database transaction.
+// Apply moves a transaction to a new status and writes the history row and the audit row in the same database transaction.
 // For statuses the client must be told about, the callback delivery row is written in that same transaction,
 // so a callback is never lost when the PSP stops right after the change.
 // The update only succeeds if status and version are still the ones that were read, so two parallel
@@ -59,6 +60,18 @@ func Apply(db *gorm.DB, transactionID string, newStatus string, source string) e
 			ChangedAt:     now,
 		}
 		if err := tx.Create(&history).Error; err != nil {
+			return err
+		}
+
+		auditEvent := models.AuditEvent{
+			EventType:  audit.EventTransactionStatusChanged,
+			ActorType:  audit.ActorSystem,
+			ActorID:    source,
+			EntityType: audit.EntityTransaction,
+			EntityID:   current.ID,
+			Details:    current.Status + " -> " + newStatus,
+		}
+		if err := audit.Record(tx, auditEvent); err != nil {
 			return err
 		}
 

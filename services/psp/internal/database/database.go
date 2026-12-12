@@ -28,6 +28,7 @@ func Migrate(db *gorm.DB) error {
 		&models.PaymentAttempt{},
 		&models.CallbackDelivery{},
 		&models.RefundRecord{},
+		&models.AuditEvent{},
 	)
 	if err != nil {
 		return err
@@ -40,7 +41,29 @@ func Migrate(db *gorm.DB) error {
 		return err
 	}
 
+	if err := makeAuditLogAppendOnly(db); err != nil {
+		return err
+	}
+
 	// STAN is a 6-digit number, so the sequence starts again after 999999. The bank also uses the timestamp
 	// to tell requests apart, so a repeated STAN is not a problem.
 	return db.Exec(`CREATE SEQUENCE IF NOT EXISTS stan_sequence MINVALUE 1 MAXVALUE 999999 CYCLE`).Error
+}
+
+// makeAuditLogAppendOnly rejects UPDATE and DELETE on audit_events (PCI DSS 10.3.2), even from a bug or an SQL injection.
+func makeAuditLogAppendOnly(db *gorm.DB) error {
+	err := db.Exec(`CREATE OR REPLACE FUNCTION forbid_audit_change() RETURNS trigger AS $$
+		BEGIN
+			RAISE EXCEPTION 'audit_events is append-only';
+		END;
+		$$ LANGUAGE plpgsql`).Error
+	if err != nil {
+		return err
+	}
+	err = db.Exec(`DROP TRIGGER IF EXISTS audit_events_append_only ON audit_events`).Error
+	if err != nil {
+		return err
+	}
+	return db.Exec(`CREATE TRIGGER audit_events_append_only BEFORE UPDATE OR DELETE ON audit_events
+		FOR EACH ROW EXECUTE FUNCTION forbid_audit_change()`).Error
 }

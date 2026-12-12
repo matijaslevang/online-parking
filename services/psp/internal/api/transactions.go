@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"psp/internal/audit"
 	"psp/internal/models"
 )
 
@@ -77,6 +78,15 @@ func (h TransactionHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	if result.RowsAffected == 1 {
 		log.Printf("transaction %s created for client %d, order %s", transaction.ID, client.ID, transaction.MerchantOrderID)
+		audit.Log(h.DB, models.AuditEvent{
+			EventType:  audit.EventTransactionCreated,
+			ActorType:  audit.ActorMerchant,
+			ActorID:    client.MerchantID,
+			EntityType: audit.EntityTransaction,
+			EntityID:   transaction.ID,
+			Origin:     audit.Origin(r),
+			Details:    transaction.Amount.StringFixed(2) + " " + transaction.Currency,
+		})
 		writeJSON(w, http.StatusCreated, h.toResponse(transaction))
 		return
 	}

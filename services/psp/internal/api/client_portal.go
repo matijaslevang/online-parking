@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"psp/internal/apikey"
+	"psp/internal/audit"
 	"psp/internal/callback"
 	"psp/internal/models"
 )
@@ -112,6 +113,7 @@ func (h ClientPortalHandler) UpdateSettings(w http.ResponseWriter, r *http.Reque
 	}
 
 	log.Printf("client %d updated its settings", client.ID)
+	h.record(r, client, audit.EventSettingsUpdated)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -152,6 +154,7 @@ func (h ClientPortalHandler) RegenerateApiKey(w http.ResponseWriter, r *http.Req
 	}
 
 	log.Printf("client %d regenerated its api key (new prefix %s)", client.ID, newKey.KeyPrefix)
+	h.record(r, client, audit.EventAPIKeyRegenerated)
 	writeJSON(w, http.StatusCreated, regenerateApiKeyResponse{ApiKey: generatedKey.FullKey, Key: newKey})
 }
 
@@ -176,7 +179,21 @@ func (h ClientPortalHandler) RegenerateCallbackSecret(w http.ResponseWriter, r *
 	}
 
 	log.Printf("client %d regenerated its callback secret", client.ID)
+	h.record(r, client, audit.EventCallbackSecretRegenerated)
 	writeJSON(w, http.StatusCreated, regenerateCallbackSecretResponse{CallbackSecret: newSecret})
+}
+
+// record writes an audit row for a change the logged-in client made. The actor is its Keycloak user.
+func (h ClientPortalHandler) record(r *http.Request, client models.Client, eventType string) {
+	audit.Log(h.DB, models.AuditEvent{
+		EventType:  eventType,
+		ActorType:  audit.ActorMerchant,
+		ActorID:    client.KeycloakUserID,
+		EntityType: audit.EntityClient,
+		EntityID:   clientEntityID(client.ID),
+		Origin:     audit.Origin(r),
+		Details:    client.MerchantID,
+	})
 }
 
 func isHTTPURL(value string) bool {

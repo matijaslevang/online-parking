@@ -41,12 +41,22 @@ Requirement numbers must match the official PCI DSS v4.0.1 document. Check each 
 | Requirement | Decision | Status |
 | --- | --- | --- |
 | 10.2.1 | Keycloak login and admin events are enabled in all realms. | Done |
+| 10.2.1.1 | The PSP never stores card data (the card form is at the bank), so what it records is access to transactions: every transaction creation and every status change. | Done |
+| 10.2.1.2 | Admin actions (client registration, activation and deactivation, reading the audit log) are recorded in the PSP `audit_events` table with the super admin's Keycloak user id. | Done |
+| 10.2.1.3 | Every read of the PSP audit log through `GET /api/audit-events` (super admin only) is itself recorded. | Done |
 | 10.2.1.4 | Failed login attempts are recorded as Keycloak events. | Done |
+| 10.2.1.4 | Failed merchant API authentication (missing, unknown, wrong, revoked or expired key, deactivated client) and bank notifications with an invalid signature are recorded in `audit_events` with the origin address. | Done |
 | 10.2.1.5 | Password and MFA changes are recorded as Keycloak events. | Done |
+| 10.2.1.5 | Regenerating the PSP api key or callback secret and changing client settings are recorded in `audit_events` with the merchant's Keycloak user id. Secret values are never written to the log. | Done |
+| 10.2.2 | Every PSP audit row has the actor (type and id), event type, time (UTC), outcome (success or failure), origin and affected entity (type and id). | Done |
+| 10.2.2 | Every transaction status change is written in the same database transaction as the change, so a change without an audit row is not possible. The source (customer return, status poller, bank notification, merchant refund) is the actor. | Done |
 | 10.2.2 | Every PSP callback is recorded in the parking audit log with the actor (`psp`), event type (status), time, affected order and merchant order id. Callbacks with an invalid signature are logged with their origin. | Done |
 | 10.2.2 | Merchant registration records which super admin created the merchant (in the PSP database and log), because Keycloak only sees the PSP service account. | Done |
 | 10.2.2 | Every QR payment stores the payer account, global transaction id and time in the bank database and is logged with the Keycloak username. Failed attempts (insufficient funds) are logged too. | Done |
+| 10.3.2 | `audit_events` is append-only: a database trigger rejects every UPDATE and DELETE. This protects the log from application bugs and SQL injection. It does not protect from someone with database owner rights. | Done |
+| 10.3.3 | Backup of audit logs to a separate system. | Planned |
 | 10.5.1 | Keycloak events are kept for 12 months. | Done |
+| 10.5.1 | The PSP never deletes audit rows (the trigger forbids it), so they are kept at least 12 months. Old rows are not archived yet. | Done |
 
 ## Requirement 3 — Protect stored account data
 

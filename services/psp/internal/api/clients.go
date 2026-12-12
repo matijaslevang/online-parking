@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"psp/internal/apikey"
+	"psp/internal/audit"
 	"psp/internal/auth"
 	"psp/internal/callback"
 	"psp/internal/keycloak"
@@ -175,6 +176,15 @@ func (h ClientHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("client %d (%s) registered by user %s", client.ID, client.Name, superAdmin.ID)
+	audit.Log(h.DB, models.AuditEvent{
+		EventType:  audit.EventClientCreated,
+		ActorType:  audit.ActorSuperAdmin,
+		ActorID:    superAdmin.ID,
+		EntityType: audit.EntityClient,
+		EntityID:   clientEntityID(client.ID),
+		Origin:     audit.Origin(r),
+		Details:    client.MerchantID,
+	})
 	writeJSON(w, http.StatusCreated, createClientResponse{
 		Client:            client,
 		TemporaryPassword: temporaryPassword,
@@ -224,6 +234,15 @@ func (h ClientHandler) SetActive(w http.ResponseWriter, r *http.Request) {
 
 	superAdmin, _ := auth.UserFromContext(r.Context())
 	log.Printf("client %d (%s) active=%t set by user %s", client.ID, client.Name, *request.Active, superAdmin.ID)
+	audit.Log(h.DB, models.AuditEvent{
+		EventType:  audit.EventClientActiveChanged,
+		ActorType:  audit.ActorSuperAdmin,
+		ActorID:    superAdmin.ID,
+		EntityType: audit.EntityClient,
+		EntityID:   clientEntityID(client.ID),
+		Origin:     audit.Origin(r),
+		Details:    "active=" + strconv.FormatBool(*request.Active),
+	})
 	w.WriteHeader(http.StatusNoContent)
 }
 
