@@ -17,6 +17,7 @@ type Config struct {
 	PSPSecret               string
 	PSPURL                  string
 	ExchangeRateURL         string
+	CardDataKey             string
 }
 
 func Load() (Config, error) {
@@ -31,6 +32,7 @@ func Load() (Config, error) {
 		PSPSecret:               os.Getenv("PSP_HMAC_SECRET"),
 		PSPURL:                  getEnv("PSP_URL", "http://psp:8080"),
 		ExchangeRateURL:         getEnv("EXCHANGE_RATE_URL", "https://kurs.resenje.org"),
+		CardDataKey:             os.Getenv("CARD_DATA_KEY"),
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -47,6 +49,9 @@ func Load() (Config, error) {
 	}
 	if cfg.PSPSecret == "" {
 		return Config{}, errors.New("PSP_HMAC_SECRET is required")
+	}
+	if cfg.CardDataKey == "" {
+		return Config{}, errors.New("CARD_DATA_KEY is required")
 	}
 
 	return cfg, nil

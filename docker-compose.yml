@@ -180,6 +180,8 @@ services:
       PSP_URL: http://psp:8080
       # Shared with the PSP, which signs every request to the bank with it.
       PSP_HMAC_SECRET: ${BANK_PSP_HMAC_SECRET:?set in .env}
+      # Key for the keyed hashes of card numbers and security codes.
+      CARD_DATA_KEY: ${BANK_CARD_DATA_KEY:?set in .env}
     # Reachable from the phone for the bank mobile app.
     ports:
       - "8083:8080"

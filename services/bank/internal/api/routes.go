@@ -9,7 +9,7 @@ import (
 	"bank/internal/exchange"
 )
 
-func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, pspSecret string, publicURL string, rates *exchange.Rates) http.Handler {
+func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, pspSecret string, publicURL string, rates *exchange.Rates, cardDataKey string) http.Handler {
 	mux := http.NewServeMux()
 
 	healthHandler := HealthHandler{DB: db}
@@ -24,6 +24,9 @@ func NewRouter(db *gorm.DB, authenticator *auth.Authenticator, pspSecret string,
 
 	paymentPageHandler := PaymentPageHandler{DB: db}
 	mux.HandleFunc("GET /api/payments/{paymentId}", paymentPageHandler.Get)
+
+	cardPaymentHandler := CardPaymentHandler{DB: db, CardDataKey: cardDataKey, Rates: rates}
+	mux.HandleFunc("POST /api/payments/{paymentId}/card", cardPaymentHandler.Pay)
 
 	qrPaymentHandler := QRPaymentHandler{DB: db}
 	validateQRHandler := auth.RequireAnyRole(http.HandlerFunc(qrPaymentHandler.Validate), "customer")

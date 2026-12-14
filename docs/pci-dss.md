@@ -12,8 +12,9 @@ Requirement numbers must match the official PCI DSS v4.0.1 document. Check each 
 | --- | --- | --- |
 | 3.2.1 | The PSP stores no cardholder data. The card form is shown by the bank, so the PAN, expiry date and holder name never reach the PSP. The PSP keeps only the bank's payment id, STAN and global transaction id. | Done |
 | 3.3.1 | The PSP never receives or stores sensitive authentication data (security code, PIN). | Done |
-| 3.3.1 | The bank does not store the security code after authorization. It is checked from the request and discarded. | Planned (card payment) |
-| 3.5.1 | The bank stores the PAN only as an encrypted value, with a hash for lookup and the last 4 digits for display. | Planned (card payment) |
+| 3.3.1 | The bank never stores the security code. Like real issuers, it derives the code from the PAN and expiry date with its secret key (`BANK_CARD_DATA_KEY`), compares it with the code from the form and discards the entered code. | Done |
+| 3.4.1 | Card numbers are shown and logged only masked: BIN and last 4 digits. | Done |
+| 3.5.1, 3.5.1.1 | The bank does not store the PAN at all. Cards are found by a keyed hash of the PAN (HMAC-SHA256, key in `BANK_CARD_DATA_KEY`, environment, not in git); only BIN and last 4 digits are kept for display. | Done |
 | 3.6.1, 3.7.1 | Client callback secrets are stored encrypted with AES-256-GCM. The key is read from `CALLBACK_ENCRYPTION_KEY` (environment, not in git) and is separate from the data. API keys are stored only as SHA-256 hashes. | Done |
 | 3.7.4 | A client can replace its API key and callback secret in the PSP client portal at any time. The old API key is revoked at once. | Done |
 
@@ -70,6 +71,7 @@ Requirement numbers must match the official PCI DSS v4.0.1 document. Check each 
 | 10.2.2 | Every PSP callback is recorded in the parking audit log with the actor (`psp`), event type (status), time, affected order and merchant order id. Callbacks with an invalid signature are logged with their origin. | Done |
 | 10.2.2 | Merchant registration records which super admin created the merchant (in the PSP database and log), because Keycloak only sees the PSP service account. | Done |
 | 10.2.2 | Every QR payment stores the payer account, global transaction id and time in the bank database and is logged with the Keycloak username. Failed attempts (insufficient funds) are logged too. | Done |
+| 10.2.2 | Every card payment stores the payer account, global transaction id, time and the decline reason in the bank database, and is logged with the masked card number. | Done |
 | 10.3.2 | `audit_events` is append-only: a database trigger rejects every UPDATE and DELETE. This protects the log from application bugs and SQL injection. It does not protect from someone with database owner rights. | Done |
 | 10.3.3 | Backup of audit logs to a separate system. | Planned |
 | 10.5.1 | Keycloak events are kept for 12 months. | Done |

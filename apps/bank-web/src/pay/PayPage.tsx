@@ -1,5 +1,6 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState } from 'react'
+import { CardPaymentForm } from './CardPaymentForm'
 
 type QRCodeData = {
   payload: string
@@ -112,7 +113,15 @@ export function PayPage() {
             </div>
           )}
 
-          {!isFinal && data.method === 'CARD' && <p className="text-sm text-slate-500">Card payment form is not available yet.</p>}
+          {!isFinal && data.method === 'CARD' && (
+            <CardPaymentForm
+              paymentId={paymentId}
+              amount={data.amount}
+              currency={data.currency}
+              remainingSeconds={remainingSeconds}
+              onFinished={(status) => setData({ ...data, status })}
+            />
+          )}
         </section>
       )}
     </main>
