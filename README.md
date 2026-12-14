@@ -134,11 +134,34 @@ npm install
 npm run dev
 ```
 
-Mobile app (phone with Expo Go on the same Wi-Fi as the computer):
+## Run the bank mobile app on a phone
 
-1. Run `make up`. It writes the computer's current LAN IP into `.env` and `apps/bank-mobile/.env`
-   (`scripts/set-lan-ip.sh`), starts Docker and then the Expo dev server.
-2. Scan the QR code from the terminal with Expo Go.
+First time on a computer:
 
-Log in as `customer1` or `customer2`. The phone reaches Keycloak on port 8180 and the bank on port 8083 over plain
-HTTP, which is for local development only. After changing networks, run `make up` again.
+1. Do everything from [Requirements](#requirements) and the certificate setup above, and copy `.env.example` to `.env`.
+2. Install [Node.js](https://nodejs.org) (current LTS). It includes `npm` and `npx`; Expo needs no global install.
+3. Make sure `make` is available: macOS `xcode-select --install`, Linux `sudo apt install make`.
+   On Windows use WSL or Git Bash, because `make up` runs a shell script.
+4. Install the app's dependencies:
+
+   ```sh
+   cd apps/bank-mobile
+   npm install
+   ```
+
+Every time:
+
+1. Connect the computer and the phone to the same Wi-Fi (or the computer to the phone's hotspot).
+2. In the project root, run `make up`. It writes the computer's current LAN IP into `.env` and
+   `apps/bank-mobile/.env` (`scripts/set-lan-ip.sh`), starts Docker and then the Expo dev server.
+3. Install **Expo Go** on the phone (App Store or Play Store) and scan the QR code from the terminal:
+   iPhone with the Camera app, Android from inside Expo Go.
+4. Log in as `customer1` or `customer2` with `KEYCLOAK_DEV_USER_PASSWORD` from `.env`.
+
+Notes:
+
+- The phone reaches Keycloak on port 8180 and the bank on port 8083 over plain HTTP, for local development only.
+  After changing networks, run `make up` again.
+- If the phone cannot connect, the network may block devices from reaching each other (common on faculty or
+  office Wi-Fi). Use a phone hotspot instead.
+- Expo Go supports only the newest Expo SDK. If it says the project is incompatible, update Expo Go.
