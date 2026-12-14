@@ -16,5 +16,6 @@ func Migrate(db *gorm.DB) error {
 		&models.Account{},
 		&models.Merchant{},
 		&models.Payment{},
+		&models.Card{},
 	)
 }
