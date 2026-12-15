@@ -1,0 +1,83 @@
+@startuml arhitektura
+title Online parking - arhitektura sistema
+
+top to bottom direction
+skinparam componentStyle rectangle
+skinparam nodesep 60
+skinparam ranksep 50
+skinparam defaultTextAlignment center
+
+actor "Korisnik parkinga" as ParkingUser
+actor "Prodavac /\nsuper admin" as PspUser
+actor "Klijent banke" as BankCustomer
+
+component "Traefik\n(reverse proxy, HTTPS)" as Traefik
+
+package "Parking sistem" {
+  [parking-web\n(React)] as ParkingWeb
+  [parking servis\n(Go)] as Parking
+  database "parking baza" as ParkingDb
+}
+
+package "PSP" {
+  [psp-web\n(React)] as PspWeb
+  [psp servis (Go)\n----\nplugin-ovi: PayPal, CARD, QR\nprovera statusa (poller)\nslanje callback-a] as Psp
+  database "psp baza" as PspDb
+}
+
+package "Banka prodavca (Acquirer)" {
+  [bank-web\n(React, stranica za placanje)] as BankWeb
+  [bank servis (Go)\n----\nIPS QR generator / validator\nobavestavanje PSP-a] as Bank
+  database "bank baza" as BankDb
+}
+
+[Mobilna aplikacija banke\n(React Native)] as BankMobile
+
+[Keycloak\n(realm-ovi: parking, psp, bank)] as Keycloak
+
+[Nominatim] as Nominatim
+[PayPal sandbox] as PayPal
+[API kursne liste] as Rates
+
+' Korisnici
+ParkingUser --> Traefik
+PspUser --> Traefik
+BankCustomer --> BankMobile
+
+' Traefik usmerava na veb aplikacije, a one pozivaju svoj API preko Traefik-a
+Traefik --> ParkingWeb
+Traefik --> PspWeb
+Traefik --> BankWeb
+ParkingWeb --> Parking : REST
+PspWeb --> Psp : REST
+BankWeb --> Bank : REST
+
+' Tok placanja izmedju sistema
+Parking -right-> Psp : kreiranje transakcije (API key)
+Psp -left-> Parking : status callback (HMAC)
+Psp -right-> Bank : kreiranje placanja,\nprovera statusa (HMAC)
+Bank -left-> Psp : obavestenje o statusu\n(HMAC)
+BankMobile --> Bank : QR validacija / placanje\n(JWT)
+
+' Skladistenje
+Parking --> ParkingDb
+Psp --> PspDb
+Bank --> BankDb
+
+' Spoljni servisi
+Parking --> Nominatim : geokodiranje
+Psp --> PayPal : Orders API
+Bank --> Rates : kurs RSD
+
+' Samo za raspored
+ParkingWeb -[hidden]right- PspWeb
+PspWeb -[hidden]right- BankWeb
+BankWeb -[hidden]right- BankMobile
+Traefik -[hidden]right- Keycloak
+
+note right of Keycloak
+  Prijava za sve veb aplikacije i mobilnu aplikaciju.
+  Svaki servis proverava JWT kljucevima svog realm-a.
+end note
+
+@enduml

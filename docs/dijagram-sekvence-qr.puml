@@ -1,0 +1,91 @@
+@startuml dijagram-sekvence-qr
+title Placanje IPS QR kodom
+
+autonumber
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "Korisnik" as Customer
+participant "Parking Frontend" as ParkingApp
+participant "Parking Backend" as Parking
+participant "PSP" as PSP
+participant "Stranica za placanje banke" as BankPage
+participant "Mobilna aplikacija banke" as MobileApp
+participant "Banka" as Bank
+
+== Pokretanje placanja ==
+Customer -> ParkingApp : Placanje parking naloga
+ParkingApp -> Parking : POST /api/orders/{id}/payment
+Parking -> PSP : POST /api/transactions (API key)
+PSP --> Parking : transactionId, URL PSP stranice za placanje
+Parking --> ParkingApp : URL PSP stranice za placanje
+ParkingApp -> PSP : Redirect na PSP stranicu za placanje
+
+== Izbor QR nacina placanja ==
+Customer -> PSP : Bira nacin placanja "QR"
+PSP -> PSP : Kreiraj pokusaj placanja (STAN, INITIATED)
+PSP -> Bank : POST /api/payments\n(merchantId, amount, currency, STAN, pspTimestamp, method=QR, returnUrl)\nHMAC potpis
+Bank -> Bank : Provera potpisa, kreiraj placanje (CREATED, expiresAt)
+Bank --> PSP : paymentId, paymentUrl
+PSP -> PSP : Pokusaj PENDING, transakcija PENDING
+PSP --> Customer : Redirect na paymentUrl
+
+== Prikaz QR koda ==
+Customer -> BankPage : Otvara paymentUrl
+BankPage -> Bank : GET /api/payments/{paymentId}
+Bank -> Bank : Generisi IPS QR\n(racun prodavca, iznos u RSD, RO = 00 + paymentId)
+Bank --> BankPage : Podaci o placanju + QR sadrzaj
+BankPage --> Customer : Prikaz QR koda i preostalog vremena
+
+loop na svake 3 s dok status nije konacan
+  BankPage -> Bank : GET /api/payments/{paymentId}
+  Bank --> BankPage : status
+end
+
+== Skeniranje i placanje ==
+Customer -> MobileApp : Prijava i skeniranje QR koda
+MobileApp -> Bank : POST /api/qr/validate (Bearer token, qrCode)
+Bank -> Bank : Validacija IPS formata,\npronadji otvoreno placanje po RO,\nproveri racun i iznos
+alt QR kod je ispravan
+  Bank --> MobileApp : Primalac, iznos, svrha, expiresAt
+  MobileApp --> Customer : Prikaz podataka o placanju
+else neispravan, izmenjen ili istekao
+  Bank --> MobileApp : 422 greska
+  MobileApp --> Customer : Prikaz greske
+end
+
+Customer -> MobileApp : Potvrda placanja
+MobileApp -> Bank : POST /api/qr/pay (Bearer token, qrCode)
+Bank -> Bank : Ponovna validacija QR koda
+Bank -> Bank : DB transakcija:\nplacanje CREATED -> SUCCESS,\nzaduzi kupca, odobri prodavcu
+alt placeno
+  Bank --> MobileApp : paymentId, amountRsd, globalTransactionId, paidAt
+  MobileApp --> Customer : Placanje uspesno
+else nedovoljno sredstava
+  Bank --> MobileApp : 422 nedovoljno sredstava (placanje ostaje otvoreno)
+else placanje je vec zavrseno
+  Bank --> MobileApp : 409 placanje je vec zavrseno
+end
+
+== Obavestavanje PSP-a ==
+Bank -> PSP : POST /api/bank/notifications\n(status, amount, currency, STAN, globalTransactionId)\nHMAC potpis, ponavlja se dok PSP ne prihvati
+PSP -> PSP : Provera potpisa, iznosa i valute
+PSP -> PSP : Pokusaj SUCCESS, transakcija SUCCESS
+PSP --> Bank : 204 No Content
+PSP -> Parking : POST /api/psp/callback (potpisan)
+Parking -> Parking : Nalog placen, pokreni ili produzi parking sesiju
+Parking --> PSP : 2xx
+
+== Povratak korisnika ==
+BankPage -> Bank : GET /api/payments/{paymentId}
+Bank --> BankPage : status SUCCESS, returnUrl
+BankPage -> PSP : Redirect na returnUrl\n/api/pay/attempts/{id}/return
+opt pokusaj je i dalje PENDING (obavestenje jos nije stiglo)
+  PSP -> Bank : POST /api/payments/status (merchantId, STAN, pspTimestamp)
+  Bank --> PSP : Konacan status
+  PSP -> PSP : Primeni konacan status
+end
+PSP --> ParkingApp : Redirect na SUCCESS_URL parkinga
+ParkingApp --> Customer : Prikaz aktivne parking sesije
+
+@enduml
